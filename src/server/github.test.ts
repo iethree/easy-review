@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import type { PullRequest } from "../shared/types.ts";
-import { buildCiStatus, describeRestError, latestRequest, mergeById, mineSearchQueries, yourReview } from "./github.ts";
+import { buildCiStatus, describeRestError, latestRequest, mergeById, mineSearchQueries, stillAsked, yourReview } from "./github.ts";
 
 test("uses the errors array, which is where the real reason lives", () => {
   // Verbatim from GitHub's reviews endpoint: `errors` holds plain strings and
@@ -85,6 +85,23 @@ test("your review was last asked for by name, or of a team when the queue has te
   expect(latestRequest(requests, "ryan", false)).toBe("2026-11-10T09:00:00Z");
   expect(latestRequest(requests, "ryan", true)).toBe("2026-11-10T11:00:00Z");
   expect(latestRequest([], "ryan", true)).toBeNull();
+});
+
+test("a pull request you've reviewed since you were asked leaves the queue, though the search still finds it", () => {
+  const review = { at: "2026-12-02T19:36:24Z", sha: "abc" };
+  const asked = "2026-12-02T14:48:33Z";
+  const nobody = { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "someone-else" } }] } };
+  // Reviewed after the request (by name or of a team): answered.
+  expect(stillAsked(nobody, "ryan", asked, review)).toBe(false);
+  // Asked again after your review.
+  expect(stillAsked(nobody, "ryan", "2026-12-02T20:00:00Z", review)).toBe(true);
+  // GitHub still names you, whatever the times say.
+  const named = { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "Ryan" } }] } };
+  expect(stillAsked(named, "ryan", asked, review)).toBe(true);
+  // Not reviewed, or no record of the request: the search decides.
+  expect(stillAsked(nobody, "ryan", asked, null)).toBe(true);
+  expect(stillAsked(nobody, "ryan", null, review)).toBe(true);
+  expect(stillAsked(null, "ryan", asked, null)).toBe(true);
 });
 
 test("your latest review is when and of which commit, and none while it's only pending", () => {

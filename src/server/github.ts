@@ -109,12 +109,23 @@ const PR_CHECKS = /* GraphQL */ `
 
 /**
  * The latest requests for a review, so a pull request you hid comes back
- * when your review is asked for again, and the commit your own latest review
- * was of, to show what has changed since. Cheap: the queue's search costs 1
- * point with them.
+ * when your review is asked for again; who is asked now, since the search
+ * can be minutes behind; and the commit your own latest review was of, to
+ * show what has changed since. Cheap: the queue's search costs 1 point with
+ * them.
  */
 const PR_REQUESTS = /* GraphQL */ `
   fragment PrRequests on PullRequest {
+    reviewRequests(first: 30) {
+      nodes {
+        requestedReviewer {
+          __typename
+          ... on User {
+            login
+          }
+        }
+      }
+    }
     viewerLatestReview {
       submittedAt
       commit {
@@ -475,11 +486,10 @@ export class GitHubClient {
       const pr = normalizePullRequest(node);
       if (!pr) continue;
       const requests = node?.timelineItems?.nodes ?? [];
-      pullRequests.push({
-        ...pr,
-        reviewRequestedAt: latestRequest(requests, data.viewer.login, opts.includeTeamRequests),
-        yourReview: yourReview(node?.viewerLatestReview),
-      });
+      const requestedAt = latestRequest(requests, data.viewer.login, opts.includeTeamRequests);
+      const review = yourReview(node?.viewerLatestReview);
+      if (!stillAsked(node, data.viewer.login, requestedAt, review)) continue;
+      pullRequests.push({ ...pr, reviewRequestedAt: requestedAt, yourReview: review });
     }
 
     return {
@@ -849,6 +859,7 @@ interface RawPullRequest {
       | null;
   };
   timelineItems?: { nodes?: (RawReviewRequest | null)[] | null } | null;
+  reviewRequests?: { nodes?: ({ requestedReviewer?: RawReviewRequest["requestedReviewer"] } | null)[] | null } | null;
   viewerLatestReview?: RawViewerReview | null;
 }
 
@@ -865,6 +876,27 @@ export function yourReview(review: RawViewerReview | null | undefined): PullRequ
   const at = review?.submittedAt;
   const sha = review?.commit?.oid;
   return at && sha ? { at, sha } : null;
+}
+
+/**
+ * Whether your review is still asked for. GitHub's search can go on finding
+ * a pull request for some minutes after you review it, though your review
+ * answered the request. So it stays only while GitHub still names you as a
+ * reviewer, or your review was asked for (again) after your latest review.
+ * When there's no record of the request, the search has the last word.
+ */
+export function stillAsked(
+  node: Pick<RawPullRequest, "reviewRequests"> | null,
+  viewer: string,
+  requestedAt: string | null,
+  review: PullRequest["yourReview"],
+): boolean {
+  const named = (node?.reviewRequests?.nodes ?? []).some((request) => {
+    const reviewer = request?.requestedReviewer;
+    return reviewer?.__typename === "User" && reviewer.login?.toLowerCase() === viewer.toLowerCase();
+  });
+  if (named || !review || !requestedAt) return true;
+  return Date.parse(requestedAt) > Date.parse(review.at);
 }
 
 export interface RawReviewRequest {
