@@ -39,6 +39,7 @@ import {
   buildArgs,
   buildPrompt,
   buildQuestion,
+  chatAnswer,
   questionMessage,
   runClaude,
   type ClaudeProcess,
@@ -492,7 +493,7 @@ export class ReviewJobs {
       reply = this.chatsStopped.has(job.id)
         ? answer("Stopped.", true)
         : r?.ok && r.text.trim()
-          ? { ...answer(r.text), costUsd: r.costUsd }
+          ? { ...answer(chatAnswer(r.text)), costUsd: r.costUsd }
           : answer(
               result.timedOut
                 ? `Timed out after ${config.timeoutMinutes} minutes.`
