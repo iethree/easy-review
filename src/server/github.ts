@@ -707,6 +707,24 @@ export class GitHubClient {
     return res.text();
   }
 
+  /**
+   * A file's text at one commit, to show the unchanged lines around a diff.
+   * Null when it's bigger than `maxBytes`.
+   */
+  async fetchFile(owner: string, name: string, ref: string, path: string, maxBytes: number): Promise<string | null> {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    const res = await fetch(`${REST_URL}/repos/${owner}/${name}/contents/${encoded}?ref=${encodeURIComponent(ref)}`, {
+      headers: this.headers({ accept: "application/vnd.github.raw+json" }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new GitHubError(`Could not load ${path} (${res.status}): ${text.slice(0, 200)}`, res.status);
+    }
+    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return null;
+    const text = await res.text();
+    return text.length > maxBytes ? null : text;
+  }
+
   /** The raw unified diff between two commits, as GitHub's compare view has it (from their merge base). */
   async fetchCompareDiff(owner: string, name: string, base: string, head: string): Promise<string> {
     const res = await fetch(`${REST_URL}/repos/${owner}/${name}/compare/${base}...${head}`, {

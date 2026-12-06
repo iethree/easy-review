@@ -136,7 +136,10 @@ export function parseDiff(raw: string): ParsedDiff {
     if (hunkMatch) {
       oldNumber = Number(hunkMatch[1] ?? 0);
       newNumber = Number(hunkMatch[3] ?? 0);
-      hunk = { header: (hunkMatch[5] ?? "").trim(), lines: [] };
+      // A side with no lines here ("-4,0") names the line it comes after.
+      const oldStart = hunkMatch[2] === "0" ? oldNumber + 1 : oldNumber;
+      const newStart = hunkMatch[4] === "0" ? newNumber + 1 : newNumber;
+      hunk = { header: (hunkMatch[5] ?? "").trim(), oldStart, newStart, lines: [] };
       file.hunks.push(hunk);
       continue;
     }

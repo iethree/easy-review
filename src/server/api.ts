@@ -12,6 +12,7 @@ import type {
   CheckContext,
   Conversation,
   DiffResponse,
+  FileResponse,
   ReviewedResponse,
   ReviewsResponse,
   SubmitReviewRequest,
@@ -34,6 +35,19 @@ const VALID_EVENTS = new Set(["APPROVE", "REQUEST_CHANGES", "COMMENT"]);
 const NAME_PART = /^[\w.-]+$/;
 /** A whole commit id: what a comparison is asked for by, so nothing else reaches GitHub's URL. */
 const SHA = /^[0-9a-f]{40}$/;
+/** Files bigger than this aren't fetched to show more of them. */
+const MAX_FILE_BYTES = 2_000_000;
+
+/**
+ * A path inside a repository: no way out of it, nor into the API's other
+ * routes. Each part is URL-encoded on the way to GitHub, so "?" and "#" in a
+ * file's name are only characters.
+ */
+export function safeRepoPath(path: string): boolean {
+  if (!path || path.length > 1024 || path.startsWith("/") || /[\0\\]/.test(path)) return false;
+  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
 /** Generous for a human, and a bound on what one request can ask GitHub to do. */
 const MAX_REVIEW_COMMENTS = 200;
 /** Bigger than any screenshot; a bound on what one image holds in memory. */
@@ -62,6 +76,8 @@ export function createApi({ getToken }: ApiOptions) {
   const reviewedCache = new TtlCache<ReviewedResponse>(20, 60 * 1000);
   // Keyed by the PR's updatedAt, which moves whenever someone comments.
   const conversationCache = new TtlCache<Conversation>(100, 30 * 1000);
+  // A file at a commit never changes: kept to show more of it around a diff.
+  const fileCache = new TtlCache<FileResponse>(100, 30 * 60 * 1000);
   // Collapses requests for a diff that is already being fetched.
   const inFlight = new Map<string, Promise<DiffResponse>>();
 
@@ -91,6 +107,9 @@ export function createApi({ getToken }: ApiOptions) {
       }
       if (path === "/api/diff" && request.method === "GET") {
         return await handleDiff(gh, url);
+      }
+      if (path === "/api/file" && request.method === "GET") {
+        return await handleFile(gh, url);
       }
       if (path === "/api/pull" && request.method === "GET") {
         const owner = url.searchParams.get("owner") ?? "";
@@ -235,6 +254,28 @@ export function createApi({ getToken }: ApiOptions) {
     }
 
     return json(await pending);
+  }
+
+  /** A file's lines at one commit, for the unchanged lines a diff leaves out. */
+  async function handleFile(gh: GitHubClient, url: URL): Promise<Response> {
+    const owner = url.searchParams.get("owner") ?? "";
+    const name = url.searchParams.get("name") ?? "";
+    const sha = url.searchParams.get("sha") ?? "";
+    const file = url.searchParams.get("path") ?? "";
+    if (!NAME_PART.test(owner) || !NAME_PART.test(name) || !SHA.test(sha) || !safeRepoPath(file)) {
+      return fail("owner, name, a commit SHA and a path in the repository are required", 400);
+    }
+    const key = `${owner}/${name}@${sha}:${file}`;
+    const cached = fileCache.get(key);
+    if (cached) return json(cached);
+    const text = await gh.fetchFile(owner, name, sha, file, MAX_FILE_BYTES);
+    if (text === null) return fail(`${file} is too big to show more of here.`, 413);
+    const lines = text.split("\n");
+    // A file that ends with a newline has no line after it.
+    if (lines[lines.length - 1] === "") lines.pop();
+    const result: FileResponse = { lines };
+    fileCache.set(key, result);
+    return json(result);
   }
 
   async function handleConversation(gh: GitHubClient, url: URL): Promise<Response> {

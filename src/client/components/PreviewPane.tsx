@@ -26,6 +26,7 @@ import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { useDiff } from "../hooks/diffStore.ts";
+import type { FileSource } from "../hooks/fileStore.ts";
 import { useConversation } from "../hooks/useConversation.ts";
 import { type DraftComment, useDrafts } from "../drafts.ts";
 import { isReviewed, PR_STATE, VERDICT } from "../reviewMeta.ts";
@@ -443,6 +444,7 @@ function Header({
 /** A diff's changes, to read beside its reviews: no conversation, and nothing to comment with. */
 function TargetDiff({ pr }: { pr: PullRequest }) {
   const entry = useDiff(pr);
+  const source = useFileSource(pr);
   if (!entry || entry.status === "loading") return <LoadingScene messages={DIFF_MESSAGES} />;
   if (entry.status === "error") {
     return (
@@ -461,11 +463,27 @@ function TargetDiff({ pr }: { pr: PullRequest }) {
       </Center>
     );
   }
-  return <DiffView diff={entry.data.diff} expandBudget={1200} pr={null} threads={NO_THREADS} drafts={NO_DRAFTS} />;
+  return (
+    <DiffView
+      diff={entry.data.diff}
+      expandBudget={1200}
+      pr={null}
+      threads={NO_THREADS}
+      drafts={NO_DRAFTS}
+      source={source}
+    />
+  );
+}
+
+/** Where to read a diff's files, to show more of them: its repository at its head commit. */
+function useFileSource(pr: PullRequest): FileSource | null {
+  const { owner, name, headSha: sha } = pr;
+  return useMemo(() => (owner && name && /^[0-9a-f]{40}$/.test(sha) ? { owner, name, sha } : null), [owner, name, sha]);
 }
 
 function Body({ pr }: { pr: PullRequest }) {
   const entry = useDiff(pr);
+  const source = useFileSource(pr);
   const drafts = useDrafts(pr.id);
   // Nothing to submit comments with on a pull request that's merged or closed.
   const canComment = !isReviewed(pr) || pr.state === "OPEN";
@@ -507,6 +525,7 @@ function Body({ pr }: { pr: PullRequest }) {
       pr={canComment ? pr : null}
       threads={threads}
       drafts={drafts}
+      source={source}
     />
   );
 }
