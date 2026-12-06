@@ -521,6 +521,22 @@ body {
   font-size: 11px;
 }
 
+/* A hunk header with buttons that show the unchanged lines left out. */
+.er-diff-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 4px;
+}
+.er-diff-gap .mantine-Button-root {
+  font-size: 11px;
+  font-weight: 500;
+}
+.er-diff-gap-error {
+  color: var(--mantine-color-red-6);
+  white-space: normal;
+}
+
 /* ---------------------------------------------------------------------------
    Syntax highlighting.
 

@@ -82,7 +82,7 @@ const file = (lines: DiffFile["hunks"][number]["lines"], path = "src/app.ts"): D
   additions: 0,
   deletions: 0,
   isBinary: false,
-  hunks: [{ header: "", lines }],
+  hunks: [{ header: "", oldStart: 1, newStart: 1, lines }],
 });
 
 /**

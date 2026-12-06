@@ -1,5 +1,14 @@
 import { Badge, Button, Group, Text } from "@mantine/core";
-import { IconChevronDown, IconChevronRight, IconChevronsDown, IconChevronsUp, IconPlus } from "@tabler/icons-react";
+import {
+  IconArrowBarDown,
+  IconArrowBarUp,
+  IconArrowsVertical,
+  IconChevronDown,
+  IconChevronRight,
+  IconChevronsDown,
+  IconChevronsUp,
+  IconPlus,
+} from "@tabler/icons-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DiffFile,
@@ -10,7 +19,19 @@ import type {
 } from "../../shared/types.ts";
 import { anchorForLine, anchorThreads, threadKey } from "../comments.ts";
 import { addDraft, draftsOnLines, type DraftComment } from "../drafts.ts";
-import { tokenizeFile, type Token } from "../highlight.ts";
+import {
+  EXPAND_STEP,
+  type Gap,
+  gapSize,
+  gapsOf,
+  hiddenCount,
+  NOTHING_SHOWN,
+  reveal,
+  type Shown,
+  shownLines,
+} from "../expand.ts";
+import { highlightLines, languageForPath, tokenizeFile, type Token } from "../highlight.ts";
+import { type FileEntry, type FileSource, requestFile, useFile } from "../hooks/fileStore.ts";
 import { DiffThread, type DiffThreadItem } from "./DiffThread.tsx";
 import { fileTree } from "../fileTree.ts";
 import { DraftCard, LineCommentForm } from "./DraftComments.tsx";
@@ -47,6 +68,7 @@ const FileBlock = memo(function FileBlock({
   pr,
   threads,
   drafts,
+  source,
 }: {
   file: DiffFile;
   index: number;
@@ -57,6 +79,8 @@ const FileBlock = memo(function FileBlock({
   threads: Map<string, DiffThreadItem[]>;
   /** Your pending comments, by line. */
   drafts: Map<string, DraftComment[]>;
+  /** Where to read the file to show more of it; null when that isn't possible. */
+  source: FileSource | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   /** Which line has a comment box open. The box owns the text it holds, so
@@ -67,6 +91,42 @@ const FileBlock = memo(function FileBlock({
   // Only pay for highlighting a file someone has actually opened.
   const tokens = useMemo(() => (open ? tokenizeFile(file) : null), [file, open]);
   const capped = !showAll && total > PER_FILE_LINE_CAP;
+
+  // The unchanged lines left out around the hunks, and how many of each gap
+  // you've asked to see. The file is only fetched once you ask.
+  const gaps = useMemo(() => (source ? gapsOf(file) : []), [file, source]);
+  const [shown, setShown] = useState<Record<number, Shown>>({});
+  const fileEntry = useFile(gaps.length > 0 ? source : null, file.path);
+  const fileLines = fileEntry?.status === "ready" ? fileEntry.lines : null;
+  const fileTokens = useMemo(
+    () => (open && fileLines ? highlightLines(languageForPath(file.path), fileLines) : null),
+    [open, fileLines, file.path],
+  );
+  const expand = (gap: Gap, direction: "down" | "up" | "all") => {
+    if (source) requestFile(source, file.path);
+    setShown((prev) => ({
+      ...prev,
+      [gap.index]: reveal(prev[gap.index] ?? NOTHING_SHOWN, direction, gapSize(gap, fileLines?.length ?? null)),
+    }));
+  };
+  /** The gap's shown lines and, while some are left out, the bar that shows more. */
+  const gapParts = (gap: Gap | undefined) => {
+    if (!gap) return null;
+    const want = shown[gap.index] ?? NOTHING_SHOWN;
+    const { top, bottom } = fileLines ? shownLines(gap, want, fileLines) : { top: [], bottom: [] };
+    const hidden = hiddenCount(gap, want, fileLines?.length ?? null);
+    return { top, bottom, hidden, size: gapSize(gap, fileLines?.length ?? null) };
+  };
+  const extraLine = (line: DiffLine) => (
+    <div key={`x${line.newNumber}`} className="er-diff-line" data-kind="context">
+      <span className="er-gutter">{line.oldNumber ?? ""}</span>
+      <span className="er-gutter">{line.newNumber ?? ""}</span>
+      <span className="er-code">
+        {KIND_SYMBOL.context}
+        <Code line={line} tokens={line.newNumber ? (fileTokens?.[line.newNumber - 1] ?? null) : null} />
+      </span>
+    </div>
+  );
 
   const label = KIND_LABEL[file.kind];
 
@@ -131,13 +191,21 @@ const FileBlock = memo(function FileBlock({
               const remaining = PER_FILE_LINE_CAP - rendered;
               const lines = capped ? hunk.lines.slice(0, remaining) : hunk.lines;
               rendered += lines.length;
+              const gap = gaps[hi];
+              const before = gapParts(gap);
+              const header = `@@ ${hunk.header || `hunk ${hi + 1}`}`;
 
               return (
                 // biome-ignore lint/suspicious/noArrayIndexKey: hunks never reorder; their position is their identity
                 <div key={hi}>
-                  <div className="er-diff-hunk">
-                    @@ {hunk.header || `hunk ${hi + 1}`}
-                  </div>
+                  {before?.top.map(extraLine)}
+                  {gap && before && before.hidden !== 0 ? (
+                    <GapBar gap={gap} hidden={before.hidden} entry={fileEntry} header={header} onExpand={expand} />
+                  ) : (
+                    // Once the whole gap is shown, the code runs on unbroken.
+                    !(before && before.size !== null && before.size > 0) && <div className="er-diff-hunk">{header}</div>
+                  )}
+                  {before?.bottom.map(extraLine)}
                   {lines.map((line, li) => {
                     const anchor = anchorForLine(line);
                     const here =
@@ -205,6 +273,20 @@ const FileBlock = memo(function FileBlock({
                 </div>
               );
               })}
+              {!capped &&
+                (() => {
+                  const gap = gaps[file.hunks.length];
+                  const after = gapParts(gap);
+                  if (!gap || !after) return null;
+                  return (
+                    <>
+                      {after.top.map(extraLine)}
+                      {after.hidden !== 0 && (
+                        <GapBar gap={gap} hidden={after.hidden} entry={fileEntry} header={null} onExpand={expand} />
+                      )}
+                    </>
+                  );
+                })()}
             </div>
           )}
 
@@ -220,6 +302,67 @@ const FileBlock = memo(function FileBlock({
     </div>
   );
 });
+
+/**
+ * Between two hunks, or at either end of a file: buttons that show 20 more of
+ * the unchanged lines left out, under the hunk above or over the hunk below,
+ * or all of them when that's 20 or fewer. Also the next hunk's @@ header.
+ */
+function GapBar({
+  gap,
+  hidden,
+  entry,
+  header,
+  onExpand,
+}: {
+  gap: Gap;
+  /** Lines still left out; null at the end of a file not fetched yet. */
+  hidden: number | null;
+  entry: FileEntry | undefined;
+  /** The next hunk's header; null after the last hunk. */
+  header: string | null;
+  onExpand: (gap: Gap, direction: "down" | "up" | "all") => void;
+}) {
+  const loading = entry?.status === "loading";
+  const button = (direction: "down" | "up" | "all", label: string, title: string, Icon: typeof IconArrowBarUp) => (
+    <Button
+      size="compact-xs"
+      variant="subtle"
+      color="gray"
+      leftSection={<Icon size={12} />}
+      loading={loading}
+      title={title}
+      onClick={() => onExpand(gap, direction)}
+    >
+      {label}
+    </Button>
+  );
+  const first = gap.index === 0;
+  const last = header === null;
+  return (
+    <div className="er-diff-hunk er-diff-gap">
+      <Group gap={2} wrap="nowrap" style={{ flex: "none" }}>
+        {hidden !== null && hidden <= EXPAND_STEP
+          ? button("all", `Show ${hidden} line${hidden === 1 ? "" : "s"}`, "Show the unchanged lines here", IconArrowsVertical)
+          : [
+              !first &&
+                button(
+                  "down",
+                  `${EXPAND_STEP} more`,
+                  last ? "Show more of the file after the last change" : "Show more lines under the change above",
+                  IconArrowBarDown,
+                ),
+              !last && button("up", `${EXPAND_STEP} more`, "Show more lines over the change below", IconArrowBarUp),
+            ]}
+      </Group>
+      {entry?.status === "error" ? (
+        <span className="er-diff-gap-error">Couldn't load more lines: {entry.message}</span>
+      ) : (
+        header && <span>{header}</span>
+      )}
+    </div>
+  );
+}
 
 /** One line of code: highlighted spans when we have them, plain text if not. */
 function Code({ line, tokens }: { line: DiffLine; tokens: Token[] | null }) {
@@ -250,6 +393,8 @@ interface Props {
   threads?: DiffThreadItem[];
   /** Your comments waiting to go up with your review. */
   drafts?: DraftComment[];
+  /** Where the diff's files can be read, to show more of them around the changes. Keep it stable. */
+  source?: FileSource | null;
 }
 
 const NO_THREADS: DiffThreadItem[] = [];
@@ -261,6 +406,7 @@ export const DiffView = memo(function DiffView({
   pr = null,
   threads = NO_THREADS,
   drafts = NO_DRAFTS,
+  source = null,
 }: Props) {
   // Decide up front which files start open, so scrolling never triggers work.
   const openFlags = useMemo(() => {
@@ -379,6 +525,7 @@ export const DiffView = memo(function DiffView({
               pr={pr}
               threads={byLine}
               drafts={pendingByLine}
+              source={source}
             />
           ))}
           {diff.truncated && (

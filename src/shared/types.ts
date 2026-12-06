@@ -135,6 +135,13 @@ export interface DiffLine {
 
 export interface DiffHunk {
   header: string;
+  /**
+   * The line number the hunk starts at in the old file and in the new one.
+   * Where a side has no lines in the hunk (only additions, say), it's the
+   * line the hunk comes before, not git's "the line after which".
+   */
+  oldStart: number;
+  newStart: number;
   lines: DiffLine[];
 }
 
@@ -157,6 +164,11 @@ export interface ParsedDiff {
   deletions: number;
   /** True when GitHub's diff exceeded our size cap and was cut short. */
   truncated: boolean;
+}
+
+/** A file's lines at one commit, to show the unchanged lines around a diff's hunks. */
+export interface FileResponse {
+  lines: string[];
 }
 
 export interface DiffResponse {

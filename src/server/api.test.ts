@@ -289,3 +289,46 @@ test("an image from another site can't be loaded through it", async () => {
   expect((await api().handle(req)).status).toBe(403);
   expect(sent).toHaveLength(0);
 });
+
+const SHA40 = "0123456789abcdef0123456789abcdef01234567";
+const fileRequest = (params: Record<string, string>) =>
+  new Request(`http://localhost:5175/api/file?${new URLSearchParams({ owner: "acme", name: "app", sha: SHA40, ...params })}`);
+
+test("a file comes back as its lines, read at the commit asked for", async () => {
+  const sent: { url: string; accept: string | null }[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: String(url), accept: new Headers(init?.headers).get("accept") });
+    return new Response("one\ntwo\n\nfour\n");
+  }) as unknown as typeof fetch;
+  const res = await api().handle(fileRequest({ path: "src/a b/c#.ts" }));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ lines: ["one", "two", "", "four"] });
+  expect(sent).toEqual([
+    {
+      url: `https://api.github.com/repos/acme/app/contents/src/a%20b/c%23.ts?ref=${SHA40}`,
+      accept: "application/vnd.github.raw+json",
+    },
+  ]);
+});
+
+test("the file route takes only a commit SHA and a path inside the repository", async () => {
+  const sent = stubGitHub();
+  for (const params of <Record<string, string>[]>[
+    { path: "../secrets" },
+    { path: "a/../../b" },
+    { path: "/etc/passwd" },
+    { path: "" },
+    { path: "a//b" },
+    { path: "a.ts", sha: "main" },
+    { path: "a.ts", owner: "acme/other" },
+  ]) {
+    expect((await api().handle(fileRequest(params))).status).toBe(400);
+  }
+  expect(sent).toHaveLength(0);
+});
+
+test("a file too big to show more of is refused, not sent", async () => {
+  globalThis.fetch = mock(async () => new Response("x".repeat(2_000_001))) as unknown as typeof fetch;
+  const res = await api().handle(fileRequest({ path: "big.json" }));
+  expect(res.status).toBe(413);
+});
