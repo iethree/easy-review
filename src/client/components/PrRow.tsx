@@ -207,8 +207,9 @@ function ReviewCount({
     const look = VERDICT_LOOK[verdict];
     return (
       <ReviewsCard pr={pr} label={look.label}>
-        <ThemeIcon size={18} radius="xl" variant="light" color={look.color} aria-label={`${reviews} — ${look.label.toLowerCase()}`}>
-          <look.Icon size={14} />
+        {/* A solid disc with a bold mark: plain at a glance, and unlike the checks' bare marks. */}
+        <ThemeIcon size={20} radius="xl" variant="filled" color={look.color} aria-label={`${reviews} — ${look.label.toLowerCase()}`}>
+          <look.Glyph size={13} stroke={3.25} />
         </ThemeIcon>
       </ReviewsCard>
     );

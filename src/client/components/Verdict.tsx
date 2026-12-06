@@ -1,14 +1,17 @@
 import { Group, Text, Tooltip } from "@mantine/core";
-import { type Icon, IconCircleCheck, IconCircleX, IconMessageCircle } from "@tabler/icons-react";
+import { type Icon, IconCheck, IconCircleCheck, IconCircleX, IconMessage, IconMessageCircle, IconX } from "@tabler/icons-react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import type { AiVerdict, ReviewVerdict } from "../../shared/findings.ts";
 import { reviewStanding } from "../reviewStanding.ts";
 
-/** How each verdict looks, wherever it's shown: GitHub's own words, in its colours. */
-export const VERDICT_LOOK: Record<AiVerdict, { label: string; color: string; Icon: Icon }> = {
-  approve: { label: "Approve", color: "teal", Icon: IconCircleCheck },
-  comment: { label: "Comment", color: "blue", Icon: IconMessageCircle },
-  "request-changes": { label: "Request changes", color: "red", Icon: IconCircleX },
+/**
+ * How each verdict looks, wherever it's shown: GitHub's own words, in its
+ * colours. `Glyph` is the bare mark, for a solid disc of the colour.
+ */
+export const VERDICT_LOOK: Record<AiVerdict, { label: string; color: string; Icon: Icon; Glyph: Icon }> = {
+  approve: { label: "Approve", color: "teal", Icon: IconCircleCheck, Glyph: IconCheck },
+  comment: { label: "Comment", color: "blue", Icon: IconMessageCircle, Glyph: IconMessage },
+  "request-changes": { label: "Request changes", color: "red", Icon: IconCircleX, Glyph: IconX },
 };
 
 /**
