@@ -1,24 +1,17 @@
 import { Anchor, Group, HoverCard, Loader, Stack, Text } from "@mantine/core";
-import {
-  type Icon,
-  IconCircleDashed,
-  IconProgress,
-  IconProgressAlert,
-  IconProgressCheck,
-  IconProgressX,
-} from "@tabler/icons-react";
+import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CheckContext, CheckState, PullRequest } from "../../shared/types.ts";
 
-// The "progress" icons, bare: so checks never look like a review's verdict,
-// which is a filled circle with a check, a cross or a speech bubble.
+// Bare, bold marks with nothing round them, plain at a glance: so checks
+// never look like a review's verdict, which is a solid disc with a mark in it.
 const VISUALS: Record<CheckState, { color: string; Icon: Icon; label: string }> = {
-  SUCCESS: { color: "teal", Icon: IconProgressCheck, label: "All checks passed" },
-  FAILURE: { color: "red", Icon: IconProgressX, label: "Checks failed" },
-  ERROR: { color: "orange", Icon: IconProgressAlert, label: "Checks errored" },
-  PENDING: { color: "yellow", Icon: IconProgress, label: "Checks running" },
-  EXPECTED: { color: "yellow", Icon: IconProgress, label: "Checks expected" },
-  NONE: { color: "gray", Icon: IconCircleDashed, label: "No checks" },
+  SUCCESS: { color: "teal", Icon: IconCheck, label: "All checks passed" },
+  FAILURE: { color: "red", Icon: IconX, label: "Checks failed" },
+  ERROR: { color: "orange", Icon: IconAlertTriangle, label: "Checks errored" },
+  PENDING: { color: "yellow", Icon: IconPointFilled, label: "Checks running" },
+  EXPECTED: { color: "yellow", Icon: IconPointFilled, label: "Checks expected" },
+  NONE: { color: "gray", Icon: IconMinus, label: "No checks" },
 };
 
 /**
@@ -100,7 +93,14 @@ export function CiBadge({ pr }: { pr: PullRequest }) {
     >
       <HoverCard.Target>
         <Group gap={3} wrap="nowrap" style={{ cursor: "default" }} aria-label={`Checks: ${words}`} role="img">
-          <Icon size={16} stroke={2} color={`var(--mantine-color-${visual.color}-6)`} />
+          <Icon
+            size={18}
+            stroke={3}
+            color={`var(--mantine-color-${visual.color}-6)`}
+            // Checks still running pulse, like a review in progress.
+            className="er-breathe"
+            data-running={ci.state === "PENDING" || ci.state === "EXPECTED"}
+          />
           {count !== null && (
             <Text size="xs" c={ci.failed > 0 ? "red.6" : "dimmed"} fw={ci.failed > 0 ? 600 : 400}>
               {count}

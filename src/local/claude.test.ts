@@ -4,6 +4,9 @@ import {
   buildArgs,
   buildPrompt,
   buildQuestion,
+  CHAT_HEADER,
+  chatAnswer,
+  chatSystemPrompt,
   describeToolUse,
   EMPTY_STREAM,
   QUESTION_HEADER,
@@ -213,10 +216,27 @@ test("a question continues the review's session, fenced in the same way", () => 
 });
 
 test("a question about part of the review quotes it first", () => {
-  expect(buildQuestion("  Why?  ")).toBe("Why?");
-  expect(buildQuestion("Is this real?", "- **Race** in the loader\n\n  more")).toBe(
-    "About this part of your review:\n\n> - **Race** in the loader\n>\n>   more\n\nIs this real?",
+  expect(buildQuestion("  Why?  ")).toStartWith(`${CHAT_HEADER}\n\nWhy?\n\n`);
+  expect(buildQuestion("Is this real?", "- **Race** in the loader\n\n  more")).toStartWith(
+    `${CHAT_HEADER}\n\nAbout this part of your review:\n\n> - **Race** in the loader\n>\n>   more\n\nIs this real?\n\n`,
   );
+});
+
+test("a question in the chat asks for an answer, not the review again", () => {
+  // The instructions the review was written with stay in its session and ask
+  // for the whole review as the final message; the question says otherwise.
+  const message = buildQuestion("Why?");
+  expect(message).toContain("don't write the review again");
+  expect(message).toContain("findings block");
+  const system = chatSystemPrompt(false);
+  expect(system).toContain("don't write the review again");
+  expect(system).toContain("Whatever the instructions you reviewed with say");
+});
+
+test("a findings block in a chat answer isn't kept", () => {
+  const block = '```easy-review-findings\n{"verdict": "approve", "summary": "fine", "findings": []}\n```';
+  expect(chatAnswer(`It's safe: the lock is held at app.ts:12.\n\n${block}`)).toBe("It's safe: the lock is held at app.ts:12.");
+  expect(chatAnswer("  Just prose.  ")).toBe("Just prose.");
 });
 
 test("a review takes its messages on stdin, so questions can follow its prompt", () => {

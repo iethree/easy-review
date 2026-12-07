@@ -116,6 +116,9 @@ test("a question is answered in the review's own session, with the part of the r
   const args = JSON.parse(reply?.text ?? "[]") as string[];
   expect(args[args.indexOf("--resume") + 1]).toBe("session-1");
   expect(args[args.indexOf("-p") + 1]).toContain("> - **Race** in the loader");
+  // Marked as the chat's, with what to answer with: not the review again.
+  expect(args[args.indexOf("-p") + 1]).toStartWith("[Follow-up question in the chat beside your review]");
+  expect(args[args.indexOf("-p") + 1]).toContain("don't write the review again");
   // In safe mode, as it reviewed.
   expect(args[args.indexOf("--tools") + 1]).toBe("Read,Grep,Glob");
   expect(args).toContain("--strict-mcp-config");
