@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Group, Loader, Text, Title, Tooltip } from "@mantine/core";
-import { IconArrowLeft, IconPlayerStop } from "@tabler/icons-react";
+import { IconArrowLeft, IconPlayerStop } from "../icons/index.ts";
 import { useContext, useEffect, useRef, type CSSProperties } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { inFlightReviews, statusLine } from "../inFlight.ts";

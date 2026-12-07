@@ -20,7 +20,7 @@ import {
   IconArchiveOff,
   IconFileDiff,
   IconFileText,
-} from "@tabler/icons-react";
+} from "../icons/index.ts";
 import { useCallback, useDeferredValue, useMemo, type RefObject } from "react";
 import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";

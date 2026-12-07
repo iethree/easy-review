@@ -1,5 +1,5 @@
 import { Alert, Code, Text, useComputedColorScheme } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "../icons/index.ts";
 import { useMemo } from "react";
 import { compile, THEMES } from "reladraw";
 

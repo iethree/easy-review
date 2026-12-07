@@ -1,5 +1,5 @@
 import { ActionIcon, Group, Paper, Text, TextInput } from "@mantine/core";
-import { IconChevronDown, IconChevronUp, IconSearch, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconSearch, IconX } from "../icons/index.ts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clearPaint, findRanges, paint } from "../find.ts";
 

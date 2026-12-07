@@ -23,7 +23,7 @@ import {
   IconRobot,
   IconTerminal2,
   IconTrash,
-} from "@tabler/icons-react";
+} from "../icons/index.ts";
 import { useEffect, useMemo, useState } from "react";
 import { describeTarget, isActive, needsClaudeSignIn, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";

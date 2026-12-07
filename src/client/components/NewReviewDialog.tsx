@@ -1,5 +1,5 @@
 import { Alert, Button, Chip, Group, Modal, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
-import { IconAlertTriangle, IconRobot } from "@tabler/icons-react";
+import { IconAlertTriangle, IconRobot } from "../icons/index.ts";
 import { useState } from "react";
 import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import type { NewReviewRequest } from "../hooks/useLocalReviews.ts";

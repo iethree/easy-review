@@ -1,5 +1,5 @@
 import { Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "../icons/index.ts";
 import { addFinding, findingKey, useAdded } from "../assembly.ts";
 import { peek } from "../hooks/diffStore.ts";
 import { placeFinding, summaryItem, type Finding, type FindingSeverity } from "../../shared/findings.ts";

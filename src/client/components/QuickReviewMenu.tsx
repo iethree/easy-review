@@ -1,5 +1,5 @@
 import { Loader, Menu, Text } from "@mantine/core";
-import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck } from "../icons/index.ts";
 import { isActive, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
 import { ReviewerIcon } from "./ReviewerIcon.tsx";

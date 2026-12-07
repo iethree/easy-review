@@ -1,5 +1,5 @@
 import { ActionIcon, Group, Tooltip } from "@mantine/core";
-import { IconCheck, IconMessageCircleQuestion, IconPlus } from "@tabler/icons-react";
+import { IconCheck, IconMessageCircleQuestion, IconPlus } from "../icons/index.ts";
 import { useMemo } from "react";
 import type { PullRequest } from "../../shared/types.ts";
 import { addProse, placeProse, proseKey, useAdded } from "../assembly.ts";

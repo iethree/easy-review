@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "../icons/index.ts";
 import { useState } from "react";
 import { composeApprovalBody, DEFAULT_APPROVAL_EMOJI } from "../../shared/approval.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";

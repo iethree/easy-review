@@ -1,5 +1,5 @@
 import { Anchor, Avatar, Paper, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { IconGitCommit } from "@tabler/icons-react";
+import { IconGitCommit } from "../icons/index.ts";
 import { useMemo } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import type { CommitHistory } from "../../shared/types.ts";

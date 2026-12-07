@@ -13,7 +13,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconTrash } from "../icons/index.ts";
 import { useState } from "react";
 import type { Checkout } from "../../shared/aiReview.ts";
 import { useCheckouts } from "../hooks/useLocalReviews.ts";

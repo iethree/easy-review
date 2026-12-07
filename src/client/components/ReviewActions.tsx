@@ -9,7 +9,7 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
+import { IconCheck, IconMessageCircle, IconX } from "../icons/index.ts";
 import { useEffect, useRef, useState } from "react";
 import { composeApprovalBody, DEFAULT_APPROVAL_EMOJI } from "../../shared/approval.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";

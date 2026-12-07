@@ -6,7 +6,7 @@ import {
   IconCode,
   IconMessageCircle,
   IconPencilMinus,
-} from "@tabler/icons-react";
+} from "../icons/index.ts";
 import { useState } from "react";
 import type {
   ConversationComment,

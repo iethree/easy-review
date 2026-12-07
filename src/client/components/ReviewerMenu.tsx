@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, Text, Tooltip } from "@mantine/core";
-import { IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconPencil, IconPlus } from "../icons/index.ts";
 import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import { StatusIcon } from "./AiReviewPanel.tsx";
 import { ReviewerIcon } from "./ReviewerIcon.tsx";

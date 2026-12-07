@@ -1,5 +1,5 @@
 import { Anchor, Avatar, Badge, Group, Spoiler, Text } from "@mantine/core";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight } from "../icons/index.ts";
 import { useState } from "react";
 import type { TimelineItem } from "../../shared/types.ts";
 import { relativeTime } from "../time.ts";

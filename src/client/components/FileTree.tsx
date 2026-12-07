@@ -7,7 +7,7 @@ import {
   IconFilePlus,
   IconFolder,
   IconFolderOpen,
-} from "@tabler/icons-react";
+} from "../icons/index.ts";
 import { memo, useState } from "react";
 import type { DiffFile } from "../../shared/types.ts";
 import type { TreeNode } from "../fileTree.ts";

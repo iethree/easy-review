@@ -23,7 +23,7 @@ import {
   IconPlus,
   IconSettings,
   IconUser,
-} from "@tabler/icons-react";
+} from "./icons/index.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeTarget, isActive, prKey, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import { inReviewerOrder } from "../shared/reviewerOrder.ts";

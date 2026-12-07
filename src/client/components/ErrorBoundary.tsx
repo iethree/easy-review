@@ -1,5 +1,5 @@
 import { Alert, Button, Code, Text } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "../icons/index.ts";
 import { Component, type ReactNode } from "react";
 
 interface State {

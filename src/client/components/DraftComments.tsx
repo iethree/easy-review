@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Text, Tooltip } from "@mantine/core";
-import { IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconTrash } from "../icons/index.ts";
 import { useState } from "react";
 import type { DiffSide } from "../../shared/types.ts";
 import { editDraft, removeDrafts, type DraftComment } from "../drafts.ts";

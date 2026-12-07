@@ -1,5 +1,5 @@
 import { Alert, Button, Center, Group, Stack, Text } from "@mantine/core";
-import { IconAlertCircle, IconArchive, IconInbox } from "@tabler/icons-react";
+import { IconAlertCircle, IconArchive, IconInbox } from "../icons/index.ts";
 import { useState } from "react";
 import { verdictFor, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";

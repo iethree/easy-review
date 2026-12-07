@@ -1,5 +1,5 @@
 import { ActionIcon, Avatar, Badge, Group, HoverCard, Stack, Text, ThemeIcon, Tooltip } from "@mantine/core";
-import { IconArchiveOff, IconGitPullRequestDraft } from "@tabler/icons-react";
+import { IconArchiveOff, IconGitPullRequestDraft } from "../icons/index.ts";
 import { createContext, type ReactNode, memo, useContext } from "react";
 import { isActive, prKey, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { AiVerdict } from "../../shared/findings.ts";

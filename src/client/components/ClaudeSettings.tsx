@@ -13,7 +13,7 @@ import {
   TextInput,
   Textarea,
 } from "@mantine/core";
-import { IconAlertTriangle, IconFlame, IconShieldLock, IconUsers } from "@tabler/icons-react";
+import { IconAlertTriangle, IconFlame, IconShieldLock, IconUsers } from "../icons/index.ts";
 import { EFFORTS, MAX_CONCURRENT, type AiReviewEffort, type LocalStatus } from "../../shared/aiReview.ts";
 import { useLocalConfig } from "../hooks/useLocalReviews.ts";
 
