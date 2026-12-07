@@ -26,7 +26,7 @@ test("a review without a verdict stands by where it is", () => {
   expect(reviewStanding({ status: "reviewing", verdict: null, headSha: "old" }, "abc")).toEqual({
     kind: "status",
     label: "Reviewing",
-    color: "indigo",
+    color: "signal",
     stale: false,
   });
   expect(reviewStanding({ status: "failed", verdict: null, headSha: "abc" }, "abc")).toMatchObject({ label: "Failed" });

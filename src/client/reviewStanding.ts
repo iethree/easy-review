@@ -12,8 +12,8 @@ export type ReviewStanding =
 
 const STATUS_WORDS: Record<Exclude<AiReviewSummary["status"], "done">, { label: string; color: string }> = {
   queued: { label: "Queued", color: "gray" },
-  preparing: { label: "Preparing", color: "indigo" },
-  reviewing: { label: "Reviewing", color: "indigo" },
+  preparing: { label: "Preparing", color: "signal" },
+  reviewing: { label: "Reviewing", color: "signal" },
   failed: { label: "Failed", color: "red" },
   cancelled: { label: "Cancelled", color: "gray" },
 };

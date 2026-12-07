@@ -1,50 +1,85 @@
 import { Box, Stack, Text } from "@mantine/core";
-import { useEffect, useState, type HTMLAttributes } from "react";
+import { type CSSProperties, type HTMLAttributes, useEffect, useState } from "react";
+
+/** Three bounce patterns, so neighbouring bars never move together. */
+const PATTERNS = ["er-eq-a", "er-eq-b", "er-eq-c"] as const;
 
 /**
- * The app's loader, used by every Mantine <Loader> (see theme.ts): three
- * commits on a line, taking turns to hop — a pull request being worked on.
- * It sizes and colours itself from Mantine's --loader-size/--loader-color.
+ * Bar i's motion: which pattern, how fast, and where in it to start. From the
+ * index alone, so a bar keeps its motion when its owner re-renders.
  */
-export function CommitsLoader({ className, ...others }: HTMLAttributes<HTMLSpanElement>) {
+function barStyle(i: number, bars: number, spectrum: boolean): CSSProperties {
+  // Louder at the low end, as a spectrum is, with a little unevenness.
+  const gain = spectrum ? 1 - 0.45 * (i / Math.max(1, bars - 1)) + (((i * 7) % 5) - 2) * 0.04 : 1;
+  return {
+    "--er-eq-anim": PATTERNS[(i * 2 + Math.floor(i / 3)) % PATTERNS.length],
+    "--er-eq-dur": `${0.62 + ((i * 37) % 7) * 0.07}s`,
+    "--er-eq-delay": `${-(((i * 53) % 11) * 0.11)}s`,
+    "--er-eq-gain": gain.toFixed(2),
+    "--er-eq-rest": (0.25 + ((i * 29) % 6) * 0.12).toFixed(2),
+    "--er-eq-i": i,
+  } as CSSProperties;
+}
+
+function Bars({ bars, spectrum = false }: { bars: number; spectrum?: boolean }) {
+  return Array.from({ length: bars }, (_, i) => (
+    <i key={i} style={barStyle(i, bars, spectrum)} />
+  ));
+}
+
+/**
+ * Something under way, as a music visualizer on a dot-matrix display: bars of
+ * square dots bouncing to their own beat. Idle, it is a waiting display
+ * instead: one dot at the foot of each bar, lit in turn.
+ */
+export function DotMatrixEq({
+  bars = 5,
+  height = 14,
+  pitch = 3,
+  color,
+  idle = false,
+  spectrum = false,
+  label,
+}: {
+  bars?: number;
+  height?: number;
+  /** From one dot to the next, in px; each dot is two thirds of it. */
+  pitch?: number;
+  color?: string;
+  idle?: boolean;
+  /** Louder at the left, like a spectrum, for big displays. */
+  spectrum?: boolean;
+  /** For screen readers; without one it is decoration. */
+  label?: string;
+}) {
   return (
-    <Box component="span" className={`er-commits ${className ?? ""}`} {...others}>
-      <span className="er-commits-dot" />
-      <span className="er-commits-line" />
-      <span className="er-commits-dot" />
-      <span className="er-commits-line" />
-      <span className="er-commits-dot" />
-    </Box>
+    <span
+      className="er-eq"
+      data-idle={idle || undefined}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+      style={
+        {
+          "--er-eq-h": `${height}px`,
+          "--er-eq-pitch": `${pitch}px`,
+          "--er-eq-n": bars,
+          ...(color ? { "--er-eq-color": color } : {}),
+        } as CSSProperties
+      }
+    >
+      <Bars bars={bars} spectrum={spectrum} />
+    </span>
   );
 }
 
 /**
- * The icon's mark drawing itself: the first commit pops in, the check runs
- * through to the second, and it pops too. For loads that fill a pane.
+ * The app's loader, used by every Mantine <Loader> (see theme.ts): the
+ * visualizer, sized and coloured from Mantine's --loader-size/--loader-color.
  */
-export function ReviewMarkLoader({ size = 64 }: { size?: number }) {
+export function EqLoader({ className, ...others }: HTMLAttributes<HTMLSpanElement>) {
   return (
-    <svg className="er-mark" width={size} height={size * 0.8} viewBox="210 250 610 520" aria-hidden="true">
-      <defs>
-        <linearGradient id="er-mark-gradient" gradientUnits="userSpaceOnUse" x1="240" y1="300" x2="790" y2="700">
-          <stop offset="0" stopColor="#5B6CFF" />
-          <stop offset="0.5" stopColor="#8B5CF6" />
-          <stop offset="1" stopColor="#F0508F" />
-        </linearGradient>
-      </defs>
-      <path
-        className="er-mark-check"
-        d="M300 540 L446 686 L730 342"
-        fill="none"
-        stroke="url(#er-mark-gradient)"
-        strokeWidth="64"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        pathLength={100}
-      />
-      <circle className="er-mark-ring er-mark-ring-a" cx="300" cy="540" r="60" fill="none" stroke="#5B6CFF" strokeWidth="40" />
-      <circle className="er-mark-ring er-mark-ring-b" cx="730" cy="342" r="60" fill="none" stroke="#C057C9" strokeWidth="40" />
-    </svg>
+    <Box component="span" className={`er-eq er-eq-loader ${className ?? ""}`} {...others}>
+      <Bars bars={6} />
+    </Box>
   );
 }
 
@@ -70,12 +105,12 @@ function useRotating(messages: readonly string[], everyMs = 2200): string {
   return order[i % order.length] ?? "";
 }
 
-/** A load that fills a pane: the mark, and a message that changes as you wait. */
+/** A load that fills a pane: a wide visualizer, and a message that changes as you wait. */
 export function LoadingScene({ messages, py = 48 }: { messages: readonly string[]; py?: number }) {
   const message = useRotating(messages);
   return (
     <Stack align="center" gap="sm" py={py} role="status" aria-live="polite">
-      <ReviewMarkLoader />
+      <DotMatrixEq bars={32} height={40} pitch={4} spectrum color="var(--er-signal)" />
       <Text key={message} size="sm" c="dimmed" className="er-loading-message">
         {message}
       </Text>

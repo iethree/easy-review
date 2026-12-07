@@ -10,6 +10,7 @@ import { updatedSinceYourReview } from "../sinceReview.ts";
 import { relativeTime } from "../time.ts";
 import { CiBadge } from "./CiBadge.tsx";
 import { DiffStat } from "./DiffStat.tsx";
+import { DotMatrixEq } from "./Loading.tsx";
 import { ReviewerIcon } from "./ReviewerIcon.tsx";
 import { VERDICT_LOOK } from "./Verdict.tsx";
 
@@ -215,7 +216,7 @@ function ReviewCount({
     );
   }
   const [color, state] = running
-    ? ["indigo", job.phase]
+    ? ["signal", job.phase]
     : job.status === "failed"
       ? ["red", "the latest failed"]
       : stale
@@ -225,9 +226,14 @@ function ReviewCount({
           : ["teal", "ready"];
   return (
     <ReviewsCard pr={pr} label={running ? "Reviewing" : "Claude reviews"}>
-      <Badge size="sm" circle variant="light" color={color} className="er-breathe" data-running={running} aria-label={`${reviews} — ${state}`}>
-        {count}
-      </Badge>
+      {running ? (
+        // Under way: the bars bounce while Claude works.
+        <DotMatrixEq bars={5} height={14} pitch={3} color={`var(--mantine-color-${color}-filled)`} label={`${reviews} — ${state}`} />
+      ) : (
+        <Badge size="sm" circle variant="light" color={color} aria-label={`${reviews} — ${state}`}>
+          {count}
+        </Badge>
+      )}
     </ReviewsCard>
   );
 }

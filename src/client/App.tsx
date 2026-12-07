@@ -997,7 +997,7 @@ export function App() {
             </ActionIcon>
           </Tooltip>
           <Group gap="xs" wrap="nowrap" className="er-brand">
-            <IconGitPullRequest size={22} color="var(--mantine-color-indigo-5)" />
+            <IconGitPullRequest size={22} color="var(--mantine-primary-color-filled)" />
             <Title order={1}>easy&#8288;-&#8288;review</Title>
             {data && (
               <Text size="xs" c="dimmed" visibleFrom="sm">
@@ -1019,7 +1019,7 @@ export function App() {
               <Tabs.Tab value="queue" leftSection={<IconInbox size={14} />}>
                 <Group gap={6} wrap="nowrap">
                   Review
-                  <Badge size="xs" variant="light" color={prs.length > 0 ? "indigo" : "gray"}>
+                  <Badge size="xs" variant="light" color={prs.length > 0 ? "signal" : "gray"}>
                     {prs.length}
                   </Badge>
                 </Group>
@@ -1072,7 +1072,7 @@ export function App() {
                   disabled={inFlightCount === 0}
                   size={14}
                   offset={4}
-                  color="indigo"
+                  color="signal"
                   className="er-inflight-indicator"
                 >
                   <ActionIcon

@@ -215,7 +215,7 @@ function CheckoutRow({
             {c.sha.slice(0, 7)}
           </Text>
           {c.inUse && (
-            <Badge size="xs" variant="light" color="indigo" style={{ flex: "none" }}>
+            <Badge size="xs" variant="light" color="signal" style={{ flex: "none" }}>
               reviewing
             </Badge>
           )}

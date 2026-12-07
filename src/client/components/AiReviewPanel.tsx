@@ -59,8 +59,8 @@ interface Props {
 
 const STATUS = {
   queued: { label: "Queued", color: "gray" },
-  preparing: { label: "Preparing", color: "indigo" },
-  reviewing: { label: "Reviewing", color: "indigo" },
+  preparing: { label: "Preparing", color: "signal" },
+  reviewing: { label: "Reviewing", color: "signal" },
   done: { label: "Done", color: "teal" },
   failed: { label: "Failed", color: "red" },
   cancelled: { label: "Cancelled", color: "gray" },
@@ -352,7 +352,7 @@ function ResumeButton({ command }: { command: string }) {
 /** A review's state, as the icon on its tab. */
 /** A review's reviewer, by its icon and colour (see ReviewerIcon) — or how the review stands. */
 export function StatusIcon({ job }: { job: AiReviewSummary }) {
-  // The tab's own text colour: an indigo loader vanished on the selected tab, which is indigo too.
+  // The tab's own text colour: a loader in the accent vanished on the selected tab, which is in the accent too.
   if (isActive(job.status)) return <Loader size={14} color="currentColor" />;
   return (
     <ReviewerIcon
