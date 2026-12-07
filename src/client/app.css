@@ -3,13 +3,13 @@
    --------------------------------------------------------------------------- */
 
 :root {
-  --er-row-border: #d2d2d7;
+  --er-row-border: #c6c6cc;
   --er-row-hover: #f4f4f5;
   --er-row-active: rgba(0, 139, 166, 0.09);
   /* The page behind the panels, a step darker so the panels stand off it. */
-  --er-backdrop: #ececee;
+  --er-backdrop: #e9e9ec;
   --er-surface: #ffffff;
-  --er-muted: #5c5c63;
+  --er-muted: #55555c;
   /* The accent's partner, for things under way: the visualizer's lime. */
   --er-signal: #5c8a00;
   /* A lit display's halo, round what is selected; none in the light. */
@@ -27,7 +27,7 @@
   --er-row-border: var(--mantine-color-dark-5);
   --er-row-hover: var(--mantine-color-dark-6);
   --er-row-active: rgba(34, 205, 238, 0.08);
-  --er-backdrop: #000000;
+  --er-backdrop: #0c0c0e;
   --er-surface: var(--mantine-color-dark-7);
   --er-muted: var(--mantine-color-dark-2);
   --er-signal: #c3f03a;
@@ -1213,7 +1213,7 @@ body {
 }
 
 :root[data-desktop][data-mantine-color-scheme="dark"] {
-  --er-titlebar-bg: #000000;
+  --er-titlebar-bg: var(--er-backdrop);
   --er-tab-hover-bg: rgba(255, 255, 255, 0.06);
 }
 

@@ -2,22 +2,23 @@ import { createTheme, type MantineColorsTuple, Loader, rem, virtualColor } from 
 import { EqLoader } from "./components/Loading.tsx";
 
 /**
- * Neutral greys from near-white to black, with no blue in them, spread wider
- * than Mantine's so text, borders and panels sit further apart in the dark.
- * Mantine reads dark.0 as text, dark.2 as dimmed text, dark.4 as borders and
- * dark.7 as the panels.
+ * Neutral greys from light grey to near-black, with no blue in them, spread
+ * wider than Mantine's so text, borders and panels sit apart in the dark. The
+ * ends are pulled in a little from white and black so the contrast is firm
+ * but not glaring. Mantine reads dark.0 as text, dark.2 as dimmed text, dark.4
+ * as borders and dark.7 as the panels.
  */
 const dark: MantineColorsTuple = [
-  "#f2f2f3",
-  "#c8c8cc",
-  "#9c9ca3",
-  "#6c6c73",
-  "#34343a",
-  "#26262b",
-  "#18181b",
-  "#0e0e10",
-  "#070708",
-  "#000000",
+  "#dedee2",
+  "#c2c2c8",
+  "#a5a5ad",
+  "#7a7a82",
+  "#3e3e45",
+  "#323238",
+  "#1f1f23",
+  "#161619",
+  "#0f0f11",
+  "#08080a",
 ];
 
 /** The accent: an electric cyan, like a lit instrument panel. */
@@ -36,7 +37,7 @@ const signalShades: MantineColorsTuple = [
 
 /**
  * A dense, console-like theme: square corners, hairline borders and small
- * text, because this screen is meant to be scanned, not read. It is high in
+ * text, because this screen is meant to be scanned, not read. It is firm in
  * contrast and plain, with colour kept for what matters.
  */
 export const theme = createTheme({
@@ -52,7 +53,7 @@ export const theme = createTheme({
     // shade: white on the deep cyan in light, black on the bright one in dark.
     signal: virtualColor({ name: "signal", light: "signalShades", dark: "signalShades" }),
   },
-  black: "#0a0a0b",
+  black: "#1c1c20",
   defaultRadius: "sm",
   radius: { xs: rem(1), sm: rem(2), md: rem(3), lg: rem(4), xl: rem(5) },
   fontFamily:
