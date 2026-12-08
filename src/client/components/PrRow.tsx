@@ -6,6 +6,7 @@ import type { AiVerdict } from "../../shared/findings.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { rowName } from "../reviewRows.ts";
 import { reviewStanding } from "../reviewStanding.ts";
+import { EVENT_COLOR } from "../sessionReviews.ts";
 import { updatedSinceYourReview } from "../sinceReview.ts";
 import { relativeTime } from "../time.ts";
 import { CiBadge } from "./CiBadge.tsx";
@@ -83,7 +84,7 @@ export const PrRow = memo(function PrRow({
           {reviewed && (
             <Badge
               size="xs"
-              color={reviewed === "APPROVE" ? "teal" : "orange"}
+              color={EVENT_COLOR[reviewed]}
               variant="filled"
               style={{ flex: "none" }}
             >

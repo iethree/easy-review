@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { composeApprovalBody, DEFAULT_APPROVAL_EMOJI } from "../../shared/approval.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { removeDrafts, reviewCommit, useDrafts, type DraftComment } from "../drafts.ts";
+import { locksReview } from "../sessionReviews.ts";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { EmojiTextarea } from "./EmojiTextarea.tsx";
 
@@ -108,7 +109,8 @@ export function ReviewActions({
     });
   };
 
-  const alreadyReviewed = reviewed !== undefined;
+  // A comment posted this session leaves both buttons open: it gave no verdict.
+  const alreadyReviewed = locksReview(reviewed);
 
   return (
     <Group gap={6} wrap="nowrap">

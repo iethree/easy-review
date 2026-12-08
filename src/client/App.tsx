@@ -59,7 +59,7 @@ import { actionForKey, type Pane } from "./keymap.ts";
 import { resolveTab, reviewTab, tabOrder } from "./previewTabs.ts";
 import { isReviewed } from "./reviewMeta.ts";
 import { rowKey, rowName, targetRows } from "./reviewRows.ts";
-import { clearReRequested, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
+import { clearReRequested, EVENT_COLOR, locksReview, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
 
 type Tab = "queue" | "reviewed" | "hidden" | "mine";
 type VerdictFilter = ReviewVerdict | "all";
@@ -652,7 +652,7 @@ export function App() {
       // If the history tab has been opened, it now has a new first entry.
       if (historyRef.current.pullRequests.length > 0) historyRef.current.refresh();
       notifications.show({
-        color: event === "APPROVE" ? "teal" : "orange",
+        color: EVENT_COLOR[event],
         title: `${event === "APPROVE" && startsWithPositiveEmoji(body) ? `${leadingEmoji(body)} ` : ""}${EVENT_LABEL[event]} · ${pr.repo}#${pr.number}${
           drafts.length > 0 ? ` · ${drafts.length} comment${drafts.length === 1 ? "" : "s"}` : ""
         }`,
@@ -760,10 +760,10 @@ export function App() {
         case "approve":
           // Step one only: this opens the confirmation. Confirming is a
           // second, separate Enter (or click) in the box it opens.
-          if (selected && canReviewSelected && !reviewed[selected.id] && !isOwn(selected)) askApprove(selected);
+          if (selected && canReviewSelected && !locksReview(reviewed[selected.id]) && !isOwn(selected)) askApprove(selected);
           return;
         case "requestChanges":
-          if (selected && canReviewSelected && !reviewed[selected.id]) {
+          if (selected && canReviewSelected && !locksReview(reviewed[selected.id])) {
             // The comment box lives in the preview, so it has to be showing.
             if (narrow) setExpanded(true);
             setApproveFor(null);

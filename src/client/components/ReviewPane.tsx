@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";
 import { editDraft, removeDrafts, reviewCommit, useDrafts } from "../drafts.ts";
+import { locksReview } from "../sessionReviews.ts";
 import { EmojiTextarea } from "./EmojiTextarea.tsx";
 
 interface Props {
@@ -132,7 +133,7 @@ export function ReviewPane({ pr, ownPr, reviewed, onSubmit, onClose }: Props) {
           </ScrollArea>
 
           <div className="er-review-pane-actions">
-            {reviewed ? (
+            {locksReview(reviewed) ? (
               <Text size="xs" c="dimmed" ta="center">
                 Reviewed. If it was re-requested, refresh to review again.
               </Text>
