@@ -13,7 +13,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconTrash } from "../icons/index.ts";
+import { IconAlertTriangle, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Checkout } from "../../shared/aiReview.ts";
 import { useCheckouts } from "../hooks/useLocalReviews.ts";
@@ -215,7 +215,7 @@ function CheckoutRow({
             {c.sha.slice(0, 7)}
           </Text>
           {c.inUse && (
-            <Badge size="xs" variant="light" color="signal" style={{ flex: "none" }}>
+            <Badge size="xs" variant="light" color="indigo" style={{ flex: "none" }}>
               reviewing
             </Badge>
           )}

@@ -23,7 +23,7 @@ import {
   IconRobot,
   IconTerminal2,
   IconTrash,
-} from "../icons/index.ts";
+} from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { describeTarget, isActive, needsClaudeSignIn, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
@@ -60,8 +60,8 @@ interface Props {
 
 const STATUS = {
   queued: { label: "Queued", color: "gray" },
-  preparing: { label: "Preparing", color: "signal" },
-  reviewing: { label: "Reviewing", color: "signal" },
+  preparing: { label: "Preparing", color: "indigo" },
+  reviewing: { label: "Reviewing", color: "indigo" },
   done: { label: "Done", color: "teal" },
   failed: { label: "Failed", color: "red" },
   cancelled: { label: "Cancelled", color: "gray" },
@@ -354,7 +354,7 @@ function ResumeButton({ command }: { command: string }) {
 /** A review's reviewer, by its icon and colour (see ReviewerIcon) — or how the review stands. */
 export function StatusIcon({ job }: { job: AiReviewSummary }) {
   // Under way: the list's visualizer, waiting its turn while queued. In the
-  // tab's own text colour: one in the accent vanished on the selected tab, which is in the accent too.
+  // tab's own text colour: an indigo one vanished on the selected tab, which is indigo too.
   if (isActive(job.status)) return <DotMatrixEq bars={5} height={14} pitch={3} idle={job.status === "queued"} />;
   return (
     <ReviewerIcon

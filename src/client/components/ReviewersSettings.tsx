@@ -16,7 +16,7 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconGripVertical, IconPlus, IconTrash } from "../icons/index.ts";
+import { IconAlertTriangle, IconCheck, IconGripVertical, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { MAX_CONCURRENT, type Reviewer } from "../../shared/aiReview.ts";
 import { REVIEWER_COLORS, REVIEWER_ICONS, type ReviewerLook, type ReviewerLooks } from "../../shared/reviewerLook.ts";

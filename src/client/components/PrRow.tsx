@@ -1,5 +1,5 @@
 import { ActionIcon, Avatar, Badge, Group, HoverCard, Stack, Text, ThemeIcon, Tooltip } from "@mantine/core";
-import { IconArchiveOff, IconGitPullRequestDraft } from "../icons/index.ts";
+import { IconArchiveOff, IconGitPullRequestDraft } from "@tabler/icons-react";
 import { createContext, type ReactNode, memo, useContext } from "react";
 import { isActive, prKey, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { AiVerdict } from "../../shared/findings.ts";
@@ -223,7 +223,7 @@ function ReviewCount({
     );
   }
   const [color, state] = running
-    ? ["signal", active > 1 ? `${active} in progress` : job.phase]
+    ? ["indigo", active > 1 ? `${active} in progress` : job.phase]
     : job.status === "failed"
       ? ["red", "the latest failed"]
       : stale

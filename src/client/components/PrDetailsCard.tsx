@@ -1,5 +1,5 @@
 import { Avatar, Badge, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
-import { IconCheck, IconClockHour4, IconMessageCircle, IconPencilMinus, IconUsers, IconX } from "../icons/index.ts";
+import { IconCheck, IconClockHour4, IconMessageCircle, IconPencilMinus, IconUsers, IconX } from "@tabler/icons-react";
 import type { PrDetails, PrLabel, ReviewerState } from "../../shared/types.ts";
 import { readableOn } from "../labelColor.ts";
 

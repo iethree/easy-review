@@ -1,5 +1,5 @@
 import { ActionIcon, Group, Loader, Stack, Text, Textarea, ThemeIcon, Tooltip } from "@mantine/core";
-import { IconCheck, IconSend } from "../icons/index.ts";
+import { IconCheck, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 import type { AiQuestion } from "../../shared/aiReview.ts";
 

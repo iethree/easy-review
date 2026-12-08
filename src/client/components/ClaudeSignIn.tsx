@@ -1,5 +1,5 @@
 import { Anchor, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
-import { IconCheck, IconLogin2, IconRefresh } from "../icons/index.ts";
+import { IconCheck, IconLogin2, IconRefresh } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import type { ClaudeLoginState } from "../../shared/aiReview.ts";
 import { call } from "../hooks/useLocalReviews.ts";

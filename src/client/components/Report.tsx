@@ -1,5 +1,5 @@
 import { ActionIcon, Group, Text, Tooltip } from "@mantine/core";
-import { IconMaximize } from "../icons/index.ts";
+import { IconMaximize } from "@tabler/icons-react";
 import { useRef } from "react";
 
 export function reportUrl(reviewId: string): string {

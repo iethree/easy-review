@@ -3,17 +3,13 @@
    --------------------------------------------------------------------------- */
 
 :root {
-  --er-row-border: #c6c6cc;
-  --er-row-hover: #f4f4f5;
-  --er-row-active: rgba(0, 139, 166, 0.09);
+  --er-row-border: var(--mantine-color-gray-3);
+  --er-row-hover: var(--mantine-color-gray-0);
+  --er-row-active: var(--mantine-color-indigo-0);
   /* The page behind the panels, a step darker so the panels stand off it. */
-  --er-backdrop: #e9e9ec;
-  --er-surface: #ffffff;
-  --er-muted: #55555c;
-  /* The accent's partner, for things under way: the visualizer's lime. */
-  --er-signal: #5c8a00;
-  /* A lit display's halo, round what is selected; none in the light. */
-  --er-glow: transparent;
+  --er-backdrop: var(--mantine-color-gray-0);
+  --er-surface: var(--mantine-color-white);
+  --er-muted: var(--mantine-color-gray-6);
   --er-diff-add-bg: #e6ffed;
   --er-diff-add-gutter: #cdffd8;
   --er-diff-del-bg: #ffeef0;
@@ -24,19 +20,17 @@
 }
 
 [data-mantine-color-scheme="dark"] {
-  --er-row-border: var(--mantine-color-dark-5);
+  --er-row-border: var(--mantine-color-dark-4);
   --er-row-hover: var(--mantine-color-dark-6);
-  --er-row-active: rgba(34, 205, 238, 0.08);
-  --er-backdrop: #0c0c0e;
+  --er-row-active: rgba(76, 84, 194, 0.18);
+  --er-backdrop: var(--mantine-color-dark-8);
   --er-surface: var(--mantine-color-dark-7);
   --er-muted: var(--mantine-color-dark-2);
-  --er-signal: #c3f03a;
-  --er-glow: rgba(34, 205, 238, 0.35);
-  --er-diff-add-bg: rgba(46, 190, 80, 0.15);
-  --er-diff-add-gutter: rgba(46, 190, 80, 0.28);
-  --er-diff-del-bg: rgba(255, 82, 82, 0.14);
-  --er-diff-del-gutter: rgba(255, 82, 82, 0.27);
-  --er-diff-hunk-bg: var(--mantine-color-dark-6);
+  --er-diff-add-bg: rgba(46, 160, 67, 0.16);
+  --er-diff-add-gutter: rgba(46, 160, 67, 0.3);
+  --er-diff-del-bg: rgba(248, 81, 73, 0.14);
+  --er-diff-del-gutter: rgba(248, 81, 73, 0.28);
+  --er-diff-hunk-bg: var(--mantine-color-dark-5);
   --er-diff-text: var(--mantine-color-dark-0);
   --er-gutter-text: rgba(200, 205, 215, 0.4);
 }
@@ -48,40 +42,6 @@
 body {
   overscroll-behavior-y: none;
   background-color: var(--er-backdrop);
-}
-
-::selection {
-  background: color-mix(in srgb, var(--mantine-primary-color-filled) 35%, transparent);
-}
-
-/*
- * Labels read like a display's: badges, counts and the list tabs in small
- * capitals of the monospace, spaced out a little.
- */
-.mantine-Badge-root {
-  font-family: var(--mantine-font-family-monospace);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.er-brand .mantine-Title-root {
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-/* Tabs work out their own text colour, and get it wrong on the bright cyan. */
-.mantine-Tabs-tab[data-active][data-variant="pills"] {
-  color: var(--mantine-primary-color-contrast);
-}
-
-.er-main-tabs .mantine-Tabs-tabLabel {
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 /* ---------------------------------------------------------------------------
@@ -166,16 +126,16 @@ body {
   top: 8px;
   bottom: 8px;
   left: 50%;
-  width: 1px;
+  width: 2px;
   transform: translateX(-50%);
+  border-radius: 1px;
   background: transparent;
   transition: background-color 120ms ease;
 }
 
 .er-split-handle:hover::after,
 .er-split-handle[data-dragging="true"]::after {
-  background: var(--mantine-primary-color-filled);
-  box-shadow: 0 0 6px var(--er-glow);
+  background: var(--mantine-color-indigo-5);
 }
 
 /* A bordered, independently scrolling box. */
@@ -270,9 +230,7 @@ body {
 
 .er-item[data-selected="true"] {
   background: var(--er-row-active);
-  box-shadow:
-    inset 0 0 0 1px var(--mantine-primary-color-filled),
-    inset 0 0 12px var(--er-glow);
+  box-shadow: inset 0 0 0 1px var(--mantine-color-indigo-4);
 }
 
 .er-item:focus,
@@ -306,7 +264,7 @@ body {
 
 .er-title {
   min-width: 0;
-  font-weight: 500;
+  font-weight: 550;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -700,9 +658,9 @@ body {
   height: 17px;
   padding: 0;
   border: none;
-  border-radius: var(--mantine-radius-xs);
-  background: var(--mantine-primary-color-filled);
-  color: var(--mantine-primary-color-contrast);
+  border-radius: 4px;
+  background: var(--mantine-color-indigo-6);
+  color: #fff;
   cursor: pointer;
   opacity: 0;
   transition: opacity 90ms ease;
@@ -730,7 +688,7 @@ body {
 
 .er-diff-compose {
   padding: 8px 10px;
-  border: 1px solid var(--mantine-primary-color-filled);
+  border: 1px solid var(--mantine-color-indigo-4);
   border-radius: var(--mantine-radius-sm);
   background: var(--er-surface);
   /* Mantine's controls shouldn't inherit the diff's monospace and 12px. */
@@ -753,7 +711,7 @@ body {
   margin: 4px 0 6px 46px;
   padding: 6px 9px;
   border: 1px solid var(--er-row-border);
-  border-left: 2px solid var(--mantine-primary-color-filled);
+  border-left: 3px solid var(--mantine-color-indigo-5);
   border-radius: var(--mantine-radius-sm);
   background: var(--er-surface);
   font-family: var(--mantine-font-family);
@@ -844,7 +802,7 @@ body {
   bottom: 0;
   width: 2px;
   transform: translateX(-1px);
-  background: var(--mantine-primary-color-filled);
+  background: var(--mantine-color-indigo-5);
   pointer-events: none;
 }
 
@@ -853,12 +811,9 @@ body {
   top: 6px;
   padding: 1px 6px;
   border-radius: var(--mantine-radius-sm);
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 11px;
   pointer-events: none;
 }
 
@@ -902,17 +857,16 @@ body {
   margin-bottom: 0;
 }
 
-/* The +/- proportion bar in the size column, in a display's segments. */
+/* The +/- proportion bar in the size column. */
 .er-statbar {
   display: flex;
-  gap: 1px;
-  height: 5px;
+  gap: 2px;
+  height: 6px;
   align-items: stretch;
-  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 2px, transparent 2px 3px);
-  mask-image: repeating-linear-gradient(to right, #000 0 2px, transparent 2px 3px);
 }
 
 .er-statbar > span {
+  border-radius: 1px;
   min-width: 2px;
 }
 
@@ -1041,11 +995,11 @@ body {
 
 .er-emoji[data-selected="true"] {
   background: var(--er-row-active);
-  border-color: var(--mantine-primary-color-filled);
+  border-color: var(--mantine-color-indigo-5);
 }
 
 .er-emoji:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--mantine-color-indigo-5);
   outline-offset: 1px;
 }
 
@@ -1090,12 +1044,12 @@ body {
 
 :root {
   --er-bubble: var(--mantine-color-gray-0);
-  --er-bubble-mine: rgba(0, 139, 166, 0.08);
+  --er-bubble-mine: var(--mantine-color-indigo-0);
 }
 
 [data-mantine-color-scheme="dark"] {
   --er-bubble: var(--mantine-color-dark-6);
-  --er-bubble-mine: rgba(34, 205, 238, 0.1);
+  --er-bubble-mine: rgba(76, 84, 194, 0.22);
 }
 
 .er-conversation {
@@ -1122,16 +1076,15 @@ body {
   padding: 7px 11px 8px;
   background: var(--er-bubble);
   border: 1px solid var(--er-row-border);
-  border-radius: var(--mantine-radius-sm);
-  /* The corner nearest the avatar is the bubble's "tail": square. */
-  border-top-left-radius: 0;
+  border-radius: 14px;
+  /* The corner nearest the avatar is the bubble's "tail". */
+  border-top-left-radius: 4px;
 }
 
 .er-bubble[data-mine="true"] {
   background: var(--er-bubble-mine);
-  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 40%, var(--er-row-border));
-  border-top-left-radius: var(--mantine-radius-sm);
-  border-top-right-radius: 0;
+  border-top-left-radius: 14px;
+  border-top-right-radius: 4px;
 }
 
 .er-bubble .er-markdown {
@@ -1159,10 +1112,8 @@ body {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: var(--mantine-radius-sm);
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 11px;
-  letter-spacing: 0.03em;
+  border-radius: 999px;
+  font-size: 12px;
   color: var(--er-muted);
   background: var(--er-bubble);
   border: 1px solid var(--er-row-border);
@@ -1199,7 +1150,7 @@ body {
   color: var(--er-muted);
   background: none;
   border: none;
-  border-left: 2px solid var(--er-row-border);
+  border-left: 3px solid var(--er-row-border);
   border-radius: 0;
 }
 
@@ -1223,12 +1174,12 @@ body {
 /* :root as well, to outrank the variables Mantine declares on :root. */
 :root[data-desktop] {
   --mantine-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  --er-titlebar-bg: #e4e4e7;
+  --er-titlebar-bg: var(--mantine-color-gray-1);
   --er-tab-hover-bg: rgba(0, 0, 0, 0.05);
 }
 
 :root[data-desktop][data-mantine-color-scheme="dark"] {
-  --er-titlebar-bg: var(--er-backdrop);
+  --er-titlebar-bg: #191919;
   --er-tab-hover-bg: rgba(255, 255, 255, 0.06);
 }
 
@@ -1287,7 +1238,7 @@ body {
   padding: 0 14px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: var(--mantine-radius-sm) var(--mantine-radius-sm) 0 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--mantine-color-dimmed);
   font-size: 13px;
@@ -1302,8 +1253,6 @@ body {
 [data-desktop] .er-main-tabs .mantine-Tabs-tab[data-active] {
   background: var(--er-backdrop);
   border-color: var(--er-row-border);
-  /* A lit edge along the open tab's top. */
-  box-shadow: inset 0 1px 0 var(--mantine-primary-color-filled);
   color: var(--mantine-color-text);
 }
 
@@ -1315,9 +1264,8 @@ body {
   height: auto;
   padding: 0;
   background: none;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  color: var(--mantine-color-dimmed);
 }
 
 [data-desktop][data-inactive] .er-topbar > * {
@@ -1411,14 +1359,19 @@ body {
   min-width: 0;
   padding: 10px 12px 8px;
   border: 1px solid var(--er-row-border);
-  border-top: 2px solid var(--er-flight-accent);
-  border-radius: var(--mantine-radius-sm);
+  border-top: 3px solid var(--er-flight-accent);
+  border-radius: var(--mantine-radius-md);
   background: var(--er-surface);
-  transition: border-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
 }
 
 .er-flight:hover {
   border-color: var(--er-flight-accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
 }
 
 /* Waiting its turn: quieter than the ones under way. */
@@ -1464,7 +1417,7 @@ body {
 }
 
 .er-flight:has(.er-flight-open:focus-visible) {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--mantine-color-indigo-5);
   outline-offset: 1px;
 }
 
@@ -1661,19 +1614,13 @@ body {
 }
 
 .er-loading-message {
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  animation: er-message-in 320ms steps(4, end);
+  animation: er-message-in 320ms ease-out;
 }
 
-/* Typed onto the display, a few characters' worth at a time. */
 @keyframes er-message-in {
   from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 
@@ -1751,7 +1698,7 @@ body {
 
 .er-finding:hover,
 .er-finding:focus-within {
-  border-color: var(--mantine-primary-color-filled);
+  border-color: var(--mantine-color-indigo-4);
   background: var(--er-row-hover);
 }
 
@@ -1816,7 +1763,7 @@ body {
 .er-chat-quote {
   margin-bottom: 6px;
   padding-left: 8px;
-  border-left: 2px solid var(--mantine-primary-color-filled);
+  border-left: 2px solid var(--mantine-color-indigo-4);
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-xs);
   white-space: pre-wrap;
@@ -1877,9 +1824,8 @@ body {
 .er-ai-verdict {
   max-width: 900px;
   padding: 8px 12px;
-  border: 1px solid;
-  border-left-width: 3px;
-  border-radius: var(--mantine-radius-sm);
+  border: 2px solid;
+  border-radius: var(--mantine-radius-md);
 }
 
 /* Questions sent to a review while it runs. */
@@ -1913,7 +1859,7 @@ body {
   line-height: 1.5;
   color: var(--er-diff-text);
   background: var(--er-diff-add-bg);
-  border-left: 2px solid var(--mantine-color-teal-5);
+  border-left: 3px solid var(--mantine-color-teal-5);
   border-radius: var(--mantine-radius-sm);
 }
 
@@ -1998,7 +1944,7 @@ body {
 }
 
 .er-commit[data-head="true"] .er-commit-dot {
-  color: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-blue-6);
 }
 
 .er-commit-body {

@@ -8,7 +8,7 @@ import {
   IconChevronsDown,
   IconChevronsUp,
   IconPlus,
-} from "../icons/index.ts";
+} from "@tabler/icons-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DiffFile,

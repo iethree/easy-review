@@ -23,7 +23,7 @@ import {
   IconPlus,
   IconSettings,
   IconUser,
-} from "./icons/index.ts";
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeTarget, isActive, prKey, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import { inReviewerOrder } from "../shared/reviewerOrder.ts";
@@ -1015,7 +1015,7 @@ export function App() {
             </ActionIcon>
           </Tooltip>
           <Group gap="xs" wrap="nowrap" className="er-brand">
-            <IconGitPullRequest size={22} color="var(--mantine-primary-color-filled)" />
+            <IconGitPullRequest size={22} color="var(--mantine-color-indigo-5)" />
             <Title order={1}>easy&#8288;-&#8288;review</Title>
             {data && (
               <Text size="xs" c="dimmed" visibleFrom="sm">
@@ -1037,7 +1037,7 @@ export function App() {
               <Tabs.Tab value="queue" leftSection={<IconInbox size={14} />}>
                 <Group gap={6} wrap="nowrap">
                   Review
-                  <Badge size="xs" variant="light" color={queuePrs.length > 0 ? "signal" : "gray"}>
+                  <Badge size="xs" variant="light" color={queuePrs.length > 0 ? "indigo" : "gray"}>
                     {queuePrs.length}
                   </Badge>
                 </Group>
@@ -1090,7 +1090,7 @@ export function App() {
                   disabled={inFlightCount === 0}
                   size={14}
                   offset={4}
-                  color="signal"
+                  color="indigo"
                   className="er-inflight-indicator"
                 >
                   <ActionIcon

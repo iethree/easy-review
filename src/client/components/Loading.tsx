@@ -110,7 +110,7 @@ export function LoadingScene({ messages, py = 48 }: { messages: readonly string[
   const message = useRotating(messages);
   return (
     <Stack align="center" gap="sm" py={py} role="status" aria-live="polite">
-      <DotMatrixEq bars={32} height={40} pitch={4} spectrum color="var(--er-signal)" />
+      <DotMatrixEq bars={32} height={40} pitch={4} spectrum color="var(--mantine-primary-color-filled)" />
       <Text key={message} size="sm" c="dimmed" className="er-loading-message">
         {message}
       </Text>

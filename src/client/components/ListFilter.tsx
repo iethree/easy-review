@@ -1,6 +1,13 @@
 import { ActionIcon, Badge, Group, Menu, SegmentedControl, Text, TextInput, Tooltip } from "@mantine/core";
-import { IconGitPullRequestDraft } from "@tabler/icons-react";
-import { IconArrowsSort, IconCheck, IconRefresh, IconRobot, IconSearch, IconX } from "../icons/index.ts";
+import {
+  IconArrowsSort,
+  IconCheck,
+  IconGitPullRequestDraft,
+  IconRefresh,
+  IconRobot,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
 import { useMemo, type ReactNode, type RefObject } from "react";
 import { AI_REVIEWED, describeFilters, readAiReviewed, removeTerm, setAiReviewed } from "../../shared/filter.ts";
 

@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "../icons/index.ts";
+import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";

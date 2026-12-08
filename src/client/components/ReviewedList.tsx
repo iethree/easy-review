@@ -1,5 +1,5 @@
 import { Alert, Button, Center, Group, Stack, Text } from "@mantine/core";
-import { IconAlertCircle, IconHistory } from "../icons/index.ts";
+import { IconAlertCircle, IconHistory } from "@tabler/icons-react";
 import type { ReviewedPullRequest } from "../../shared/types.ts";
 import { ReviewedRow } from "./ReviewedRow.tsx";
 import { HISTORY_MESSAGES, LoadingScene } from "./Loading.tsx";

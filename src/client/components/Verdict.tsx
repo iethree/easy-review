@@ -1,5 +1,5 @@
 import { Group, Text, Tooltip } from "@mantine/core";
-import { type Icon, IconCheck, IconCircleCheck, IconCircleX, IconMessage, IconMessageCircle, IconX } from "../icons/index.ts";
+import { type Icon, IconCheck, IconCircleCheck, IconCircleX, IconMessage, IconMessageCircle, IconX } from "@tabler/icons-react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import type { AiVerdict, ReviewVerdict } from "../../shared/findings.ts";
 import { reviewStanding } from "../reviewStanding.ts";

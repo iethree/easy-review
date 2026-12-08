@@ -5,7 +5,7 @@ import {
   IconGitPullRequestClosed,
   IconMessageCircle,
   IconPencilMinus,
-} from "./icons/index.ts";
+} from "@tabler/icons-react";
 import type {
   PullRequest,
   PullRequestState,

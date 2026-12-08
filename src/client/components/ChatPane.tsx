@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Group, Loader, ScrollArea, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconPlayerStop, IconSend, IconX } from "../icons/index.ts";
+import { IconAlertTriangle, IconPlayerStop, IconSend, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { describeTarget, needsClaudeSignIn, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";

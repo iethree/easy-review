@@ -17,7 +17,7 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import { IconChevronDown, IconChevronRight, IconPlus, IconTrash } from "../icons/index.ts";
+import { IconChevronDown, IconChevronRight, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { GROUND_RULES, type InstructionSet } from "../../shared/aiReview.ts";
 import { useFixedInstructions, useLocalConfig } from "../hooks/useLocalReviews.ts";

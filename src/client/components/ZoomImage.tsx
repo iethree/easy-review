@@ -1,5 +1,5 @@
 import { Anchor, Group, Modal, Text } from "@mantine/core";
-import { IconExternalLink } from "../icons/index.ts";
+import { IconExternalLink } from "@tabler/icons-react";
 import { type ComponentProps, useState } from "react";
 
 type Props = Omit<ComponentProps<"img">, "src"> & {

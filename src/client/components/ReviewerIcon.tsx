@@ -12,7 +12,7 @@ import {
   IconSitemap,
   IconStack2,
   IconUser,
-} from "../icons/index.ts";
+} from "@tabler/icons-react";
 import { createContext, useContext } from "react";
 import type { ReviewerColor, ReviewerIconName, ReviewerLooks } from "../../shared/reviewerLook.ts";
 

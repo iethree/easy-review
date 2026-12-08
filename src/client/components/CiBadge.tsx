@@ -1,5 +1,5 @@
 import { Anchor, Group, HoverCard, Loader, Stack, Text } from "@mantine/core";
-import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconX } from "../icons/index.ts";
+import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DotMatrixEq } from "./Loading.tsx";
 import type { CheckContext, CheckState, PullRequest } from "../../shared/types.ts";

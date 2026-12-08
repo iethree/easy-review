@@ -22,7 +22,7 @@ import {
   IconRobot,
   IconUsers,
   IconWorld,
-} from "../icons/index.ts";
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useRef } from "react";
 import type { LocalStatus } from "../../shared/aiReview.ts";
 import { withLook } from "../../shared/reviewerLook.ts";

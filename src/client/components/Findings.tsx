@@ -1,5 +1,5 @@
 import { Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
-import { IconPlus } from "../icons/index.ts";
+import { IconPlus } from "@tabler/icons-react";
 import { addFinding, findingKey, useAdded } from "../assembly.ts";
 import { peek } from "../hooks/diffStore.ts";
 import { placeFinding, summaryItem, type Finding, type FindingSeverity } from "../../shared/findings.ts";
@@ -9,7 +9,7 @@ import { AddButton, AskButton } from "./ProseReview.tsx";
 
 const SEVERITY: Record<FindingSeverity, { color: string; label: string }> = {
   blocking: { color: "red", label: "Blocking" },
-  suggestion: { color: "signal", label: "Suggestion" },
+  suggestion: { color: "indigo", label: "Suggestion" },
   question: { color: "yellow", label: "Question" },
   nit: { color: "gray", label: "Nit" },
 };

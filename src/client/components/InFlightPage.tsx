@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Group, Loader, Text, Title, Tooltip } from "@mantine/core";
-import { IconArrowLeft, IconPlayerStop } from "../icons/index.ts";
+import { IconArrowLeft, IconPlayerStop } from "@tabler/icons-react";
 import { useContext, useEffect, useRef, type CSSProperties } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { inFlightReviews, statusLine } from "../inFlight.ts";
@@ -17,8 +17,8 @@ interface Props {
 
 const STAGE = {
   queued: { label: "Queued", color: "gray" },
-  preparing: { label: "Preparing", color: "signal" },
-  reviewing: { label: "Reviewing", color: "signal" },
+  preparing: { label: "Preparing", color: "indigo" },
+  reviewing: { label: "Reviewing", color: "indigo" },
 } as const;
 
 /**
@@ -92,7 +92,7 @@ function FlightCard({
   onCancel: (id: string) => void;
 }) {
   const look = useContext(ReviewerLooksContext)[job.reviewerId];
-  const accent = look?.color ? reviewerColor(look.color) : "var(--mantine-primary-color-filled)";
+  const accent = look?.color ? reviewerColor(look.color) : "var(--mantine-color-indigo-5)";
   const stage = STAGE[job.status as keyof typeof STAGE] ?? STAGE.queued;
   const queued = job.status === "queued";
   const line = statusLine(job);
@@ -102,7 +102,7 @@ function FlightCard({
     <li className="er-flight" data-status={job.status} style={{ "--er-flight-accent": accent } as CSSProperties}>
       <div className="er-flight-head">
         <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
-          <ReviewerIcon id={job.reviewerId} size={15} fallback="var(--mantine-primary-color-filled)" />
+          <ReviewerIcon id={job.reviewerId} size={15} fallback="var(--mantine-color-indigo-5)" />
           <Text size="xs" fw={600} truncate>
             {job.reviewerName}
           </Text>
