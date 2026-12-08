@@ -154,16 +154,15 @@ export function createApi({ getToken }: ApiOptions) {
 
   async function handleReviews(gh: GitHubClient, url: URL): Promise<Response> {
     const includeTeamRequests = url.searchParams.get("teams") !== "0";
-    const hideDrafts = url.searchParams.get("drafts") === "0";
     const fresh = url.searchParams.get("fresh") === "1";
-    const key = `${includeTeamRequests}:${hideDrafts}`;
+    const key = String(includeTeamRequests);
 
     if (!fresh) {
       const cached = listCache.get(key);
       if (cached) return json(cached);
     }
 
-    const result = await gh.listReviewRequests({ includeTeamRequests, hideDrafts, limit: 100 });
+    const result = await gh.listReviewRequests({ includeTeamRequests, limit: 100 });
     listCache.set(key, result);
     return json(result);
   }

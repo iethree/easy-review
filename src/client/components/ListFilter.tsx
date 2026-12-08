@@ -1,4 +1,5 @@
 import { ActionIcon, Badge, Group, Menu, SegmentedControl, Text, TextInput, Tooltip } from "@mantine/core";
+import { IconGitPullRequestDraft } from "@tabler/icons-react";
 import { IconArrowsSort, IconCheck, IconRefresh, IconRobot, IconSearch, IconX } from "../icons/index.ts";
 import { useMemo, type ReactNode, type RefObject } from "react";
 import { AI_REVIEWED, describeFilters, readAiReviewed, removeTerm, setAiReviewed } from "../../shared/filter.ts";
@@ -27,6 +28,8 @@ interface Props {
   refresh: { onRefresh: () => void; loading: boolean };
   /** Offer the toggle for `is:ai-reviewed`: only where Claude reviews can run. */
   aiFilter?: boolean;
+  /** Show or hide draft pull requests: a lasting preference, so it isn't a term in the box. */
+  drafts?: { hidden: boolean; onToggle: () => void };
 }
 
 function RefreshButton({ refresh }: { refresh: Props["refresh"] }) {
@@ -57,6 +60,7 @@ export function ListFilter({
   note,
   refresh,
   aiFilter,
+  drafts,
 }: Props) {
   const chips = useMemo(() => describeFilters(query), [query]);
   const aiOnly = useMemo(() => readAiReviewed(query), [query]);
@@ -109,6 +113,20 @@ export function ListFilter({
               aria-pressed={aiOnly}
             >
               <IconRobot size={16} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+        {drafts && (
+          <Tooltip label={drafts.hidden ? "Drafts hidden: show them" : "Hide draft pull requests"}>
+            <ActionIcon
+              variant={drafts.hidden ? "light" : "subtle"}
+              color="gray"
+              size="md"
+              onClick={drafts.onToggle}
+              aria-label="Hide draft pull requests"
+              aria-pressed={drafts.hidden}
+            >
+              <IconGitPullRequestDraft size={16} />
             </ActionIcon>
           </Tooltip>
         )}

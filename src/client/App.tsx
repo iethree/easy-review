@@ -229,9 +229,12 @@ export function App() {
     [ai.jobs],
   );
 
+  const hideDrafts = settings.hideDrafts;
+  /** Review's rows, less drafts while the list's toggle hides them. */
+  const queuePrs = useMemo(() => (hideDrafts ? prs.filter((pr) => !pr.isDraft) : prs), [prs, hideDrafts]);
   const visible = useMemo(
-    () => filterAndSort(prs, parsed, sort, reviewed, aiReviewed),
-    [prs, parsed, sort, reviewed, aiReviewed],
+    () => filterAndSort(queuePrs, parsed, sort, reviewed, aiReviewed),
+    [queuePrs, parsed, sort, reviewed, aiReviewed],
   );
   const visibleMine = useMemo(
     () => filterAndSort(mine.pullRequests, parseQuery(mineQuery), sort, reviewed, aiReviewed),
@@ -925,6 +928,11 @@ export function App() {
         inputRef={searchRef}
         refresh={listRefresh}
         aiFilter={ai.available}
+        drafts={
+          tab === "queue"
+            ? { hidden: hideDrafts, onToggle: () => update({ ...settings, hideDrafts: !hideDrafts }) }
+            : undefined
+        }
         sort={sort}
         onSortChange={setSort}
       />
@@ -952,7 +960,7 @@ export function App() {
     <QueueList
       variant={tab === "hidden" ? "hidden" : "queue"}
       rows={tab === "hidden" ? hiddenPrs : visible}
-      total={tab === "hidden" ? hiddenPrs.length : prs.length}
+      total={tab === "hidden" ? hiddenPrs.length : queuePrs.length}
       loaded={data !== null}
       loading={loading}
       error={error}
@@ -1029,8 +1037,8 @@ export function App() {
               <Tabs.Tab value="queue" leftSection={<IconInbox size={14} />}>
                 <Group gap={6} wrap="nowrap">
                   Review
-                  <Badge size="xs" variant="light" color={prs.length > 0 ? "signal" : "gray"}>
-                    {prs.length}
+                  <Badge size="xs" variant="light" color={queuePrs.length > 0 ? "signal" : "gray"}>
+                    {queuePrs.length}
                   </Badge>
                 </Group>
               </Tabs.Tab>
