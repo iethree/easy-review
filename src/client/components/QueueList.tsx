@@ -1,7 +1,7 @@
 import { Alert, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconArchive, IconInbox } from "../icons/index.ts";
 import { useState } from "react";
-import { verdictFor, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
+import { activeCount, verdictFor, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { PrRow, RowReviewsContext } from "./PrRow.tsx";
@@ -156,6 +156,7 @@ export function QueueList({
             showRepo={showRepo}
             aiJob={ai?.byPr.get(rowKey(pr))}
             aiCount={ai?.reviewsByPr.get(rowKey(pr))?.length ?? 0}
+            aiActive={activeCount(ai?.reviewsByPr.get(rowKey(pr)) ?? [])}
             aiVerdict={verdictFor(ai?.reviewsByPr.get(rowKey(pr)) ?? [], pr.headSha)}
             onUnhide={variant === "hidden" ? onUnhide : undefined}
           />

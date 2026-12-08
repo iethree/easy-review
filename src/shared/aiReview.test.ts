@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { describeTarget, prKey, reviewKey } from "./aiReview.ts";
+import { activeCount, describeTarget, prKey, reviewKey } from "./aiReview.ts";
 
 const head = "b".repeat(40);
 const base = "a".repeat(40);
@@ -19,4 +19,18 @@ test("what a review is of, in a few words", () => {
   expect(describeTarget({ kind: "pr", number: 7, baseSha: null, headSha: head })).toBe("#7");
   expect(describeTarget({ kind: "diff", number: 0, baseSha: base, headSha: head })).toBe("aaaaaaa…bbbbbbb");
   expect(describeTarget({ kind: "repo", number: 0, baseSha: null, headSha: head })).toBe("the repository at bbbbbbb");
+});
+
+test("only queued, preparing and reviewing reviews count as under way", () => {
+  expect(activeCount([])).toBe(0);
+  expect(
+    activeCount([
+      { status: "queued" },
+      { status: "preparing" },
+      { status: "reviewing" },
+      { status: "done" },
+      { status: "failed" },
+      { status: "cancelled" },
+    ]),
+  ).toBe(3);
 });

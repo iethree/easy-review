@@ -16,6 +16,11 @@ export function isActive(status: AiReviewStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
 
+/** How many of these reviews are still under way: queued, preparing or reviewing. */
+export function activeCount(reviews: readonly Pick<AiReviewSummary, "status">[]): number {
+  return reviews.filter((r) => isActive(r.status)).length;
+}
+
 /** Reviewing, or answering a question about its review: either way, its checkout is in use. */
 export function isBusy(job: Pick<AiReviewSummary, "status" | "chatPhase">): boolean {
   return isActive(job.status) || Boolean(job.chatPhase);

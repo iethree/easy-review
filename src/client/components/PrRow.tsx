@@ -34,6 +34,8 @@ interface Props {
   // reviews change: the one standing for them all, and how many there are.
   aiJob?: AiReviewSummary;
   aiCount?: number;
+  /** How many of them are still under way; over one, the number shows by the visualizer. */
+  aiActive?: number;
   /** The finished reviews' verdict on the current commit, the most severe of them. */
   aiVerdict?: AiVerdict | null;
   /** In Archive: brings the row back to Review. */
@@ -55,6 +57,7 @@ export const PrRow = memo(function PrRow({
   showRepo,
   aiJob,
   aiCount = 0,
+  aiActive = 0,
   aiVerdict = null,
   onUnhide,
 }: Props) {
@@ -160,7 +163,7 @@ export const PrRow = memo(function PrRow({
       </div>
 
       <Group gap={4} wrap="nowrap">
-        <ReviewCount pr={pr} job={aiJob} count={aiCount} verdict={aiVerdict} />
+        <ReviewCount pr={pr} job={aiJob} count={aiCount} active={aiActive} verdict={aiVerdict} />
         {/* No approve button here: approving is done from the preview, with the pull request in view. */}
         {onUnhide && (
           <Tooltip label="Back to Review (⇧H)">
@@ -187,17 +190,20 @@ export const PrRow = memo(function PrRow({
  * The row's Claude reviews: how many, coloured by how the latest is doing.
  * Once they're done, of this commit, and say what they'd do, the verdict's
  * icon in place of the count. Hovering lists each review and how it stands.
- * Always takes its place, so rows line up whether or not they have any.
+ * While any are under way, the visualizer, and beside it how many when it's
+ * more than one. Always takes its place, so rows line up whether or not they have any.
  */
 function ReviewCount({
   pr,
   job,
   count,
+  active,
   verdict,
 }: {
   pr: PullRequest;
   job: AiReviewSummary | undefined;
   count: number;
+  active: number;
   verdict: AiVerdict | null;
 }) {
   if (!job || count === 0) return <span className="er-review-count" />;
@@ -217,7 +223,7 @@ function ReviewCount({
     );
   }
   const [color, state] = running
-    ? ["signal", job.phase]
+    ? ["signal", active > 1 ? `${active} in progress` : job.phase]
     : job.status === "failed"
       ? ["red", "the latest failed"]
       : stale
@@ -228,8 +234,16 @@ function ReviewCount({
   return (
     <ReviewsCard pr={pr} label={running ? "Reviewing" : "Claude reviews"}>
       {running ? (
-        // Under way: the bars bounce while Claude works.
-        <DotMatrixEq bars={5} height={14} pitch={3} color={`var(--mantine-color-${color}-filled)`} label={`${reviews} — ${state}`} />
+        // Under way: the bars bounce while Claude works, with how many are, when it's more than one.
+        <span
+          className="er-review-running"
+          style={{ color: `var(--mantine-color-${color}-filled)` }}
+          role="img"
+          aria-label={`${reviews} — ${state}`}
+        >
+          {active > 1 && <span className="er-review-running-count">{active}</span>}
+          <DotMatrixEq bars={5} height={14} pitch={3} />
+        </span>
       ) : (
         <Badge size="sm" circle variant="light" color={color} aria-label={`${reviews} — ${state}`}>
           {count}
