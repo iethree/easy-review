@@ -1,63 +1,115 @@
 import { Loader, Menu, Text } from "@mantine/core";
-import { IconAlertTriangle, IconCheck } from "../icons/index.ts";
+import { IconAlertTriangle, IconArchive, IconArchiveOff, IconCheck, IconRobot } from "../icons/index.ts";
 import { isActive, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
+import { rowName } from "../reviewRows.ts";
 import { ReviewerIcon } from "./ReviewerIcon.tsx";
 import { VERDICT_LOOK } from "./Verdict.tsx";
 
-interface Props {
+/** What the menu can do to a row: each is left out when the list doesn't offer it. */
+export interface RowMenuActions {
+  /** Step one of approving: select the row and open its confirmation. */
+  approve?: { can: (pr: PullRequest) => boolean; ask: (pr: PullRequest) => void };
+  /** Archive the row, or bring it back when `archived`. */
+  archive?: { archived: boolean; toggle: (pr: PullRequest) => void };
+  /** Present only when local Claude reviews are available. */
+  review?: {
+    reviewers: Reviewer[];
+    /** The pull request's reviews, the latest by each reviewer. */
+    reviews: AiReviewSummary[];
+    onStart: (pr: PullRequest, reviewerId: string) => void;
+  };
+}
+
+interface Props extends RowMenuActions {
   /** The pull request right-clicked, and where: null when closed. */
   at: { pr: PullRequest; x: number; y: number } | null;
-  reviewers: Reviewer[];
-  /** The pull request's reviews, the latest by each reviewer. */
-  reviews: AiReviewSummary[];
-  onStart: (pr: PullRequest, reviewerId: string) => void;
   onClose: () => void;
 }
 
+/** True when the menu would hold something for this row. */
+export function hasRowMenu(pr: PullRequest, { approve, archive, review }: RowMenuActions): boolean {
+  return (approve !== undefined && !pr.target) || archive !== undefined || review !== undefined;
+}
+
 /**
- * A pull request's context menu in the list: start any reviewer on it, there
- * and then. A ✓ marks those that have reviewed it already (picking one runs
- * it again), and a spinner those at it now.
+ * A pull request's context menu in the list: approve it, archive it, or start
+ * any reviewer on it from the Review submenu. There a ✓ marks those that have
+ * reviewed it already (picking one runs it again), and a spinner those at it now.
  */
-export function QuickReviewMenu({ at, reviewers, reviews, onStart, onClose }: Props) {
+export function QuickReviewMenu({ at, approve, archive, review, onClose }: Props) {
+  const pr = at?.pr;
+  // A diff or a repository has no pull request to approve.
+  const showApprove = approve !== undefined && pr !== undefined && !pr.target;
   return (
-    <Menu opened={at !== null} onChange={(open) => !open && onClose()} position="bottom-start" offset={2} width={240} shadow="md" radius="md">
+    <Menu opened={at !== null} onChange={(open) => !open && onClose()} position="bottom-start" offset={2} width={220} shadow="md" radius="md">
       <Menu.Target>
         {/* Where the pointer was: the menu hangs from here. */}
         <div style={{ position: "fixed", left: at?.x ?? 0, top: at?.y ?? 0, width: 0, height: 0 }} />
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Review #{at?.pr.number} with</Menu.Label>
-        {reviewers.length === 0 && (
-          <Text size="xs" c="dimmed" px="sm" py={6}>
-            No reviewers yet — add them in Settings.
-          </Text>
+        {pr && <Menu.Label>{rowName(pr)}</Menu.Label>}
+        {pr && showApprove && (
+          <Menu.Item
+            leftSection={<IconCheck size={14} color="var(--mantine-color-teal-6)" />}
+            rightSection={<Shortcut>Enter</Shortcut>}
+            disabled={!approve.can(pr)}
+            onClick={() => approve.ask(pr)}
+          >
+            Approve…
+          </Menu.Item>
         )}
-        {at &&
-          reviewers.map((r) => {
-            const review = reviews.find((j) => j.reviewerId === r.id);
-            const running = review !== undefined && isActive(review.status);
-            return (
-              <Menu.Item
-                key={r.id}
-                leftSection={<StatusMark id={r.id} review={review} headSha={at.pr.headSha} />}
-                rightSection={
-                  running ? (
-                    <Text size="10px" c="dimmed">
-                      reviewing
-                    </Text>
-                  ) : undefined
-                }
-                disabled={running}
-                onClick={() => onStart(at.pr, r.id)}
-              >
-                {r.name}
-              </Menu.Item>
-            );
-          })}
+        {pr && archive && (
+          <Menu.Item
+            leftSection={archive.archived ? <IconArchiveOff size={14} /> : <IconArchive size={14} />}
+            rightSection={<Shortcut>⇧H</Shortcut>}
+            onClick={() => archive.toggle(pr)}
+          >
+            {archive.archived ? "Unarchive" : "Archive"}
+          </Menu.Item>
+        )}
+        {pr && review && (
+          <>
+            {(showApprove || archive) && <Menu.Divider />}
+            <Menu.Sub position="right-start" offset={4}>
+              <Menu.Sub.Target>
+                <Menu.Sub.Item leftSection={<IconRobot size={14} />}>Review</Menu.Sub.Item>
+              </Menu.Sub.Target>
+              <Menu.Sub.Dropdown miw={220}>
+                {review.reviewers.length === 0 && (
+                  <Text size="xs" c="dimmed" px="sm" py={6}>
+                    No reviewers yet — add them in Settings.
+                  </Text>
+                )}
+                {review.reviewers.map((r) => {
+                  const job = review.reviews.find((j) => j.reviewerId === r.id);
+                  const running = job !== undefined && isActive(job.status);
+                  return (
+                    <Menu.Item
+                      key={r.id}
+                      leftSection={<StatusMark id={r.id} review={job} headSha={pr.headSha} />}
+                      rightSection={running ? <Shortcut>reviewing</Shortcut> : undefined}
+                      disabled={running}
+                      onClick={() => review.onStart(pr, r.id)}
+                    >
+                      {r.name}
+                    </Menu.Item>
+                  );
+                })}
+              </Menu.Sub.Dropdown>
+            </Menu.Sub>
+          </>
+        )}
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+function Shortcut({ children }: { children: string }) {
+  return (
+    <Text size="10px" c="dimmed">
+      {children}
+    </Text>
   );
 }
 

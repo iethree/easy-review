@@ -332,6 +332,14 @@ export function App() {
     [setSelectedId, narrow],
   );
 
+  /** Whether a row may be approved: an open pull request, not yours, not approved or changed already. */
+  const canApprove = useCallback(
+    (pr: PullRequest) =>
+      !pr.target && (!isReviewed(pr) || pr.state === "OPEN") && !locksReview(reviewed[pr.id]) && !isOwn(pr),
+    [reviewed, isOwn],
+  );
+  const listApprove = useMemo(() => ({ can: canApprove, ask: askApprove }), [canApprove, askApprove]);
+
   /**
    * Archive a row out of Review — a pull request, or Claude's reviews of a diff
    * or a repository — or bring it back from Archive. The
@@ -937,6 +945,7 @@ export function App() {
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setMineQuery("")}
       onRetry={() => void mine.refresh()}
+      approve={listApprove}
       ai={queueAi}
     />
   ) : tab !== "reviewed" ? (
@@ -954,7 +963,8 @@ export function App() {
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setQuery("")}
       onRetry={() => void refresh()}
-      onUnhide={toggleHidden}
+      onToggleHidden={toggleHidden}
+      approve={listApprove}
       ai={queueAi}
     />
   ) : (
