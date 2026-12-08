@@ -5,7 +5,6 @@
  * the tests can run the whole router against a stubbed GitHub.
  */
 
-import { POSITIVE_EMOJIS, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { parseDiff } from "../shared/diff.ts";
 import { isGitHubImage, TOKEN_HOSTS } from "../shared/githubImage.ts";
 import type {
@@ -342,11 +341,6 @@ export function createApi({ getToken }: ApiOptions) {
     }
     if (event !== "APPROVE" && !body.body?.trim()) {
       return fail("A comment is required when requesting changes", 400);
-    }
-    // Enforced here as well as in the UI, so no client can post a bare approval.
-    if (event === "APPROVE" && !startsWithPositiveEmoji(body.body)) {
-      const choices = POSITIVE_EMOJIS.map((e) => e.emoji).join(" ");
-      return fail(`Approvals must start with a positive emoji: ${choices}`, 400);
     }
 
     // Comments on the code travel inside the review. Checked here too, so one

@@ -1,7 +1,6 @@
 import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "../icons/index.ts";
 import { useState } from "react";
-import { composeApprovalBody, DEFAULT_APPROVAL_EMOJI } from "../../shared/approval.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";
 import { editDraft, removeDrafts, reviewCommit, useDrafts } from "../drafts.ts";
@@ -37,8 +36,8 @@ export function ReviewPane({ pr, ownPr, reviewed, onSubmit, onClose }: Props) {
     if (!pr) return;
     setBusy(event);
     try {
-      const body = event === "APPROVE" ? composeApprovalBody(DEFAULT_APPROVAL_EMOJI, summary) : summary;
-      await onSubmit(pr, event, body);
+      // Sent as written: an approval from here gets no emoji put in front.
+      await onSubmit(pr, event, summary);
       clearAssembly(pr.id);
     } catch {
       // onSubmit has said why; what was written stays, to retry.

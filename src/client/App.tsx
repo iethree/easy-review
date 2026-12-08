@@ -27,7 +27,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeTarget, isActive, prKey, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import { inReviewerOrder } from "../shared/reviewerOrder.ts";
-import { leadingEmoji } from "../shared/approval.ts";
+import { leadingEmoji, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { matchesQuery, parseQuery, upsertToken } from "../shared/filter.ts";
 import type { PullRequest, ReviewEvent, ReviewVerdict } from "../shared/types.ts";
 import { EVENT_LABEL, submitReview } from "./api.ts";
@@ -653,7 +653,7 @@ export function App() {
       if (historyRef.current.pullRequests.length > 0) historyRef.current.refresh();
       notifications.show({
         color: event === "APPROVE" ? "teal" : "orange",
-        title: `${event === "APPROVE" ? `${leadingEmoji(body)} ` : ""}${EVENT_LABEL[event]} · ${pr.repo}#${pr.number}${
+        title: `${event === "APPROVE" && startsWithPositiveEmoji(body) ? `${leadingEmoji(body)} ` : ""}${EVENT_LABEL[event]} · ${pr.repo}#${pr.number}${
           drafts.length > 0 ? ` · ${drafts.length} comment${drafts.length === 1 ? "" : "s"}` : ""
         }`,
         message: (

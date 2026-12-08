@@ -72,7 +72,7 @@ export function ReviewActions({
   const drafts = useDrafts(pr.id);
   const blocked = reviewCommit(drafts).error !== null;
 
-  // Every approval starts from 🎉; picking another is a choice for this one
+  // Every approval starts from 👍; picking another is a choice for this one
   // approval, not a setting that sticks.
   useEffect(() => {
     if (approveOpen) setEmoji(DEFAULT_APPROVAL_EMOJI);
