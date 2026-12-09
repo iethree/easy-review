@@ -14,8 +14,6 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
   ipcMain,
   Menu,
   type MenuItemConstructorOptions,
@@ -24,12 +22,10 @@ import {
   protocol,
   screen,
   shell,
-  systemPreferences,
 } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { menuTemplate, parseMenu } from "./menu.ts";
 import { parseNotice } from "./notice.ts";
 import { APP_ORIGIN, forward, SCHEME } from "./proxy.ts";
 import { type RunningServer, type ServerCommand, startServer } from "./server.ts";
@@ -112,12 +108,7 @@ function createWindow() {
     // inset into it, level with its tabs (see [data-desktop] in app.css).
     titleBarStyle: isMac ? "hiddenInset" : "default",
     trafficLightPosition: { x: 18, y: 20 },
-    // On a Mac, the title bar and the gaps between the panes show the
-    // desktop through them, frosted, as Finder's and Mail's do; the page
-    // leaves them clear (see [data-desktop="darwin"] in app.css).
-    ...(isMac
-      ? { vibrancy: "under-window", visualEffectState: "followWindow", backgroundColor: "#00000000" }
-      : { backgroundColor: nativeTheme.shouldUseDarkColors ? "#242424" : "#ffffff" }),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#242424" : "#ffffff",
     webPreferences: {
       // Beside main.cjs, in the app. Not __dirname: Bun's bundler bakes in the
       // source directory, which the packaged app doesn't have.
@@ -205,51 +196,6 @@ ipcMain.on("notify", (event, input: unknown) => {
   });
   notification.on("close", () => posted.delete(notification));
   notification.show();
-});
-
-// --- Appearance ------------------------------------------------------------
-
-const fromApp = (event: IpcMainEvent | IpcMainInvokeEvent) =>
-  event.senderFrame?.url.startsWith(`${APP_ORIGIN}/`) ?? false;
-
-// The page's colour scheme setting, so the window's frosted glass, the menus
-// and the scroll bars match the page and not just the system.
-ipcMain.on("appearance", (event, scheme: unknown) => {
-  if (!fromApp(event)) return;
-  if (scheme === "light" || scheme === "dark") nativeTheme.themeSource = scheme;
-  else if (scheme === "auto") nativeTheme.themeSource = "system";
-});
-
-/** The accent colour chosen in System Settings, as #rrggbb; empty elsewhere. */
-function accentColor(): string {
-  if (!isMac) return "";
-  const hex = systemPreferences.getAccentColor();
-  return /^[0-9a-f]{6}/i.test(hex) ? `#${hex.slice(0, 6)}` : "";
-}
-
-ipcMain.on("accent-color", (event) => {
-  event.returnValue = fromApp(event) ? accentColor() : "";
-});
-
-// --- Context menus the page asks for ----------------------------------------
-
-// A row's menu, as a native one. Only one is ever open, so the page waits for
-// one answer: the id picked, or null when it closed with nothing picked.
-ipcMain.handle("popup-menu", (event, input: unknown) => {
-  const items = fromApp(event) ? parseMenu(input) : null;
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!items || !win) return null;
-  return new Promise<string | null>((resolve) => {
-    let picked: string | null = null;
-    const menu = Menu.buildFromTemplate(
-      menuTemplate(items, (id) => {
-        picked = id;
-        resolve(id);
-      }),
-    );
-    // On macOS the menu closes before the item's click arrives.
-    menu.popup({ window: win, callback: () => setTimeout(() => resolve(picked), 50) });
-  });
 });
 
 // --- Menus -----------------------------------------------------------------
@@ -355,11 +301,6 @@ async function start() {
   if (devRoot && isMac) app.dock?.setIcon(join(devRoot, "desktop/icon.png"));
   buildMenu();
   createWindow();
-  if (isMac) {
-    systemPreferences.subscribeNotification("AppleColorPreferencesChangedNotification", () =>
-      send("accent-color", accentColor()),
-    );
-  }
 
   // Once the window is up, look for a newer release; say nothing if there
   // isn't one. Only a packaged app has a version to compare.

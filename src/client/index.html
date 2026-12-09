@@ -19,20 +19,8 @@
         } catch {}
         // Inside the desktop app (desktop/preload.cjs), app.css draws the
         // top bar as the window's title bar.
-        const desktop = window.easyReviewDesktop;
-        if (desktop) {
-          const root = document.documentElement;
-          root.setAttribute("data-desktop", desktop.platform);
-          // The system accent colour, for buttons, focus rings and selection.
-          if (desktop.accentColor) {
-            root.style.setProperty("--er-system-accent", desktop.accentColor);
-            root.setAttribute("data-accent", "");
-          }
-          // The window's frosted glass follows the page's scheme from the start.
-          try {
-            const stored = localStorage.getItem("mantine-color-scheme-value");
-            desktop.setAppearance?.(stored === "light" || stored === "dark" ? stored : "auto");
-          } catch {}
+        if (window.easyReviewDesktop) {
+          document.documentElement.setAttribute("data-desktop", window.easyReviewDesktop.platform);
         }
       })();
     </script>

@@ -2,8 +2,6 @@ import { Loader, Menu, Text } from "@mantine/core";
 import { IconAlertTriangle, IconArchive, IconArchiveOff, IconCheck, IconRobot } from "@tabler/icons-react";
 import { isActive, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import type { DesktopMenuItem } from "../desktop.ts";
-import { reviewStanding } from "../reviewStanding.ts";
 import { rowName } from "../reviewRows.ts";
 import { ReviewerIcon } from "./ReviewerIcon.tsx";
 import { VERDICT_LOOK } from "./Verdict.tsx";
@@ -32,48 +30,6 @@ interface Props extends RowMenuActions {
 /** True when the menu would hold something for this row. */
 export function hasRowMenu(pr: PullRequest, { approve, archive, review }: RowMenuActions): boolean {
   return (approve !== undefined && !pr.target) || archive !== undefined || review !== undefined;
-}
-
-/**
- * The same menu as QuickReviewMenu, as items for a native one in the desktop
- * app. A reviewer that has reviewed the pull request is checked, and says how
- * it went; one at it now can't be picked.
- */
-export function rowMenuItems(pr: PullRequest, { approve, archive, review }: RowMenuActions): DesktopMenuItem[] {
-  const items: DesktopMenuItem[] = [];
-  if (approve && !pr.target) {
-    items.push({ id: "approve", label: "Approve…", accelerator: "Enter", enabled: approve.can(pr) });
-  }
-  if (archive) {
-    items.push({ id: "archive", label: archive.archived ? "Unarchive" : "Archive", accelerator: "Shift+H" });
-  }
-  if (review) {
-    if (items.length > 0) items.push({ type: "separator" });
-    const reviewers = review.reviewers.map((r): DesktopMenuItem => {
-      const job = review.reviews.find((j) => j.reviewerId === r.id);
-      if (!job) return { id: `review:${r.id}`, label: r.name };
-      if (isActive(job.status)) return { id: `review:${r.id}`, label: `${r.name} — reviewing…`, enabled: false };
-      const standing = reviewStanding(job, pr.headSha);
-      const word = standing.kind === "verdict" ? VERDICT_LOOK[standing.verdict].label : standing.label;
-      return {
-        id: `review:${r.id}`,
-        label: `${r.name} — ${word}${standing.stale ? ", of an older commit" : ""}`,
-        checked: job.status === "done",
-      };
-    });
-    items.push({
-      label: "Review",
-      submenu: reviewers.length > 0 ? reviewers : [{ label: "No reviewers yet — add them in Settings", enabled: false }],
-    });
-  }
-  return items;
-}
-
-/** Do what the native menu's item `id` (from rowMenuItems) says. */
-export function runRowMenuItem(id: string, pr: PullRequest, { approve, archive, review }: RowMenuActions): void {
-  if (id === "approve") approve?.ask(pr);
-  else if (id === "archive") archive?.toggle(pr);
-  else if (id.startsWith("review:")) review?.onStart(pr, id.slice("review:".length));
 }
 
 /**

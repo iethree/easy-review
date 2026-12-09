@@ -5,8 +5,7 @@ import { activeCount, verdictFor, type AiReviewSummary, type Reviewer } from "..
 import { rowKey } from "../reviewRows.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { PrRow, RowReviewsContext } from "./PrRow.tsx";
-import { popupDesktopMenu } from "../desktop.ts";
-import { hasRowMenu, QuickReviewMenu, type RowMenuActions, rowMenuItems, runRowMenuItem } from "./QuickReviewMenu.tsx";
+import { hasRowMenu, QuickReviewMenu, type RowMenuActions } from "./QuickReviewMenu.tsx";
 import { LoadingScene, MINE_MESSAGES, QUEUE_MESSAGES } from "./Loading.tsx";
 
 const NO_REVIEWS = new Map<string, AiReviewSummary[]>();
@@ -147,12 +146,7 @@ export function QueueList({
           const pr = id ? rows.find((r) => r.id === id) : undefined;
           if (!pr || !hasRowMenu(pr, menu)) return;
           e.preventDefault();
-          // In the desktop app, a native menu; in a browser, the page's own.
-          const reviews = ai?.reviewsByPr.get(rowKey(pr)) ?? [];
-          const actions = { ...menu, review: menu.review && { ...menu.review, reviews } };
-          const picked = popupDesktopMenu(rowMenuItems(pr, actions));
-          if (picked) void picked.then((id) => id && runRowMenuItem(id, pr, actions));
-          else setMenuAt({ pr, x: e.clientX, y: e.clientY });
+          setMenuAt({ pr, x: e.clientX, y: e.clientY });
         }}
         role="listbox"
         aria-label={
