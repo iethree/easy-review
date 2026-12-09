@@ -23,6 +23,7 @@ function barStyle(i: number, bars: number, spectrum: boolean): CSSProperties {
 
 function Bars({ bars, spectrum = false }: { bars: number; spectrum?: boolean }) {
   return Array.from({ length: bars }, (_, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: bars never reorder; the index is their identity
     <i key={i} style={barStyle(i, bars, spectrum)} />
   ));
 }
