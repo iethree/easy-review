@@ -31,7 +31,7 @@ import { leadingEmoji, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { matchesQuery, parseQuery, upsertToken } from "../shared/filter.ts";
 import type { PullRequest, ReviewEvent, ReviewVerdict } from "../shared/types.ts";
 import { EVENT_LABEL, submitReview } from "./api.ts";
-import { notifyDesktop, useDesktopCommands, useNotificationClicks } from "./desktop.ts";
+import { notifyDesktop, useDesktopAppearance, useDesktopCommands, useNotificationClicks } from "./desktop.ts";
 import { getDrafts, removeDrafts, reviewCommit } from "./drafts.ts";
 import { ListFilter, type SortKey } from "./components/ListFilter.tsx";
 import { NewReviewDialog } from "./components/NewReviewDialog.tsx";
@@ -106,7 +106,8 @@ export function App() {
   // The history hook only fetches once its tab has been opened.
   const history = useReviewed(tab === "reviewed");
   const mine = useMine(tab === "mine");
-  const { toggleColorScheme } = useMantineColorScheme();
+  const { colorScheme, toggleColorScheme } = useMantineColorScheme();
+  useDesktopAppearance(colorScheme);
   const narrow = useMediaQuery("(max-width: 900px)");
   const { hidden, setHiddenFor, unhideAskedAgain } = useHidden();
 
