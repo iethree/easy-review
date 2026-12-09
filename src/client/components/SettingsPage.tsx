@@ -176,12 +176,6 @@ export function SettingsPage({
                         checked={settings.includeTeamRequests}
                         onChange={(e) => set({ includeTeamRequests: e.currentTarget.checked })}
                       />
-                      <Switch
-                        size="sm"
-                        label="Hide draft pull requests"
-                        checked={settings.hideDrafts}
-                        onChange={(e) => set({ hideDrafts: e.currentTarget.checked })}
-                      />
                     </Stack>
                   </Box>
 

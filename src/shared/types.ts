@@ -185,7 +185,7 @@ export interface DiffResponse {
 export interface Settings {
   /** Include PRs requested from teams you belong to, not just you directly. */
   includeTeamRequests: boolean;
-  /** Hide draft pull requests from the queue. */
+  /** Hide draft pull requests from Review: the toggle in the list's header. */
   hideDrafts: boolean;
   /** Each reviewer's icon and colour, by reviewer id. */
   reviewerLooks: ReviewerLooks;

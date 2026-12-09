@@ -25,21 +25,18 @@ export function useReviews(settings: Settings) {
   /** When the latest fetch started: coming back to the app waits a minute from it. */
   const startedAt = useRef(0);
 
-  const { includeTeamRequests, hideDrafts } = settings;
+  const { includeTeamRequests } = settings;
 
   const fetchQueue = useCallback(
     async (fresh: boolean) => {
-      const params = new URLSearchParams({
-        teams: includeTeamRequests ? "1" : "0",
-        drafts: hideDrafts ? "0" : "1",
-      });
+      const params = new URLSearchParams({ teams: includeTeamRequests ? "1" : "0" });
       if (fresh) params.set("fresh", "1");
       const res = await fetch(`/api/reviews?${params}`);
       const json = (await res.json()) as ReviewsResponse | { error: string };
       if (!res.ok || "error" in json) throw new Error("error" in json ? json.error : `HTTP ${res.status}`);
       return json;
     },
-    [includeTeamRequests, hideDrafts],
+    [includeTeamRequests],
   );
 
   const load = useCallback(

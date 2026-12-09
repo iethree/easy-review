@@ -1,11 +1,11 @@
 import { Alert, Button, Center, Group, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconArchive, IconInbox } from "@tabler/icons-react";
 import { useState } from "react";
-import { verdictFor, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
+import { activeCount, verdictFor, type AiReviewSummary, type Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { PrRow, RowReviewsContext } from "./PrRow.tsx";
-import { QuickReviewMenu } from "./QuickReviewMenu.tsx";
+import { hasRowMenu, QuickReviewMenu, type RowMenuActions } from "./QuickReviewMenu.tsx";
 import { LoadingScene, MINE_MESSAGES, QUEUE_MESSAGES } from "./Loading.tsx";
 
 const NO_REVIEWS = new Map<string, AiReviewSummary[]>();
@@ -29,7 +29,10 @@ interface Props {
    * "mine" lists your own.
    */
   variant?: "queue" | "hidden" | "mine";
-  onUnhide?: (pr: PullRequest) => void;
+  /** Archive a row, or bring it back in Archive: from the row's button and its context menu. */
+  onToggleHidden?: (pr: PullRequest) => void;
+  /** Approve from the context menu: `can` says whether a row may be, `ask` opens the confirmation. */
+  approve?: RowMenuActions["approve"];
   /** Present only when local Claude reviews are available. */
   ai?: {
     /** One review per pull request, standing for all its reviewers (see groupByPr). */
@@ -55,7 +58,8 @@ export function QueueList({
   onClearFilter,
   onRetry,
   variant = "queue",
-  onUnhide,
+  onToggleHidden,
+  approve,
   ai,
 }: Props) {
   const [menuAt, setMenuAt] = useState<{ pr: PullRequest; x: number; y: number } | null>(null);
@@ -122,17 +126,25 @@ export function QueueList({
   }
 
   const showRepo = rows.some((pr) => pr.repo !== rows[0]?.repo);
+  const menu: RowMenuActions = {
+    approve,
+    archive: onToggleHidden && { archived: variant === "hidden", toggle: onToggleHidden },
+    review: ai && {
+      reviewers: ai.reviewers,
+      reviews: (menuAt && ai.reviewsByPr.get(rowKey(menuAt.pr))) || [],
+      onStart: ai.start,
+    },
+  };
 
   return (
     <RowReviewsContext.Provider value={ai?.reviewsByPr ?? NO_REVIEWS}>
       <div
-        // Right-click a row for its reviewers. One handler for the list, so
-        // the rows (memoised) don't each need one.
+        // Right-click a row to approve, archive or review it. One handler for
+        // the list, so the rows (memoised) don't each need one.
         onContextMenu={(e) => {
-          if (!ai) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>("[data-pr-id]")?.dataset.prId;
           const pr = id ? rows.find((r) => r.id === id) : undefined;
-          if (!pr) return;
+          if (!pr || !hasRowMenu(pr, menu)) return;
           e.preventDefault();
           setMenuAt({ pr, x: e.clientX, y: e.clientY });
         }}
@@ -156,20 +168,13 @@ export function QueueList({
             showRepo={showRepo}
             aiJob={ai?.byPr.get(rowKey(pr))}
             aiCount={ai?.reviewsByPr.get(rowKey(pr))?.length ?? 0}
+            aiActive={activeCount(ai?.reviewsByPr.get(rowKey(pr)) ?? [])}
             aiVerdict={verdictFor(ai?.reviewsByPr.get(rowKey(pr)) ?? [], pr.headSha)}
-            onUnhide={variant === "hidden" ? onUnhide : undefined}
+            onUnhide={variant === "hidden" ? onToggleHidden : undefined}
           />
         ))}
       </div>
-      {ai && (
-        <QuickReviewMenu
-          at={menuAt}
-          reviewers={ai.reviewers}
-          reviews={(menuAt && ai.reviewsByPr.get(rowKey(menuAt.pr))) || []}
-          onStart={ai.start}
-          onClose={() => setMenuAt(null)}
-        />
-      )}
+      <QuickReviewMenu at={menuAt} {...menu} onClose={() => setMenuAt(null)} />
 
       <Group justify="space-between" px="sm" py={8}>
         <Text size="10px" c="dimmed">
