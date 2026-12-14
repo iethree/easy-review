@@ -32,6 +32,7 @@ import { relativeTime } from "../time.ts";
 import { splitReview } from "../../shared/findings.ts";
 import { ClaudeSignIn } from "./ClaudeSignIn.tsx";
 import { Findings } from "./Findings.tsx";
+import { DotMatrixEq } from "./Loading.tsx";
 import { ReviewScreenshots } from "./Markdown.tsx";
 import { ProseReview } from "./ProseReview.tsx";
 import { ReviewQuestions } from "./ReviewQuestions.tsx";
@@ -352,8 +353,9 @@ function ResumeButton({ command }: { command: string }) {
 /** A review's state, as the icon on its tab. */
 /** A review's reviewer, by its icon and colour (see ReviewerIcon) — or how the review stands. */
 export function StatusIcon({ job }: { job: AiReviewSummary }) {
-  // The tab's own text colour: an indigo loader vanished on the selected tab, which is indigo too.
-  if (isActive(job.status)) return <Loader size={14} color="currentColor" />;
+  // Under way: the list's visualizer, waiting its turn while queued. In the
+  // tab's own text colour: an indigo one vanished on the selected tab, which is indigo too.
+  if (isActive(job.status)) return <DotMatrixEq bars={5} height={14} pitch={3} idle={job.status === "queued"} />;
   return (
     <ReviewerIcon
       id={job.reviewerId}

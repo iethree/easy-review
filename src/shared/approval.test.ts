@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { gemoji } from "gemoji";
 import {
   composeApprovalBody,
   DEFAULT_APPROVAL_EMOJI,
@@ -8,10 +9,22 @@ import {
   startsWithPositiveEmoji,
 } from "./approval.ts";
 
-test("the default is 🎉, and it is one of the choices", () => {
-  expect(DEFAULT_APPROVAL_EMOJI).toBe("🎉");
+test("the default is 👍, and it is the first of the choices", () => {
+  expect(DEFAULT_APPROVAL_EMOJI).toBe("👍");
   expect(isPositiveEmoji(DEFAULT_APPROVAL_EMOJI)).toBe(true);
-  expect(POSITIVE_EMOJIS[0].emoji).toBe("🎉");
+  expect(POSITIVE_EMOJIS[0].emoji).toBe("👍");
+});
+
+test("the earlier choices are all still there", () => {
+  for (const emoji of ["🎉", "🚀", "✅", "👍", "🙌", "💯", "✨", "🥳", "👏", "💚", "🌟", "🏆"]) {
+    expect(isPositiveEmoji(emoji)).toBe(true);
+  }
+});
+
+test("each choice is an emoji exactly as GitHub writes it", () => {
+  // So each shows as an emoji without a variation selector, and GitHub renders it as one.
+  const known = new Set(gemoji.map((e) => e.emoji));
+  for (const { emoji } of POSITIVE_EMOJIS) expect(known.has(emoji)).toBe(true);
 });
 
 test("the choices are distinct and each is a single character", () => {

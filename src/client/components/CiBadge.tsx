@@ -1,6 +1,7 @@
 import { Anchor, Group, HoverCard, Loader, Stack, Text } from "@mantine/core";
 import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DotMatrixEq } from "./Loading.tsx";
 import type { CheckContext, CheckState, PullRequest } from "../../shared/types.ts";
 
 // Bare, bold marks with nothing round them, plain at a glance: so checks
@@ -93,14 +94,14 @@ export function CiBadge({ pr }: { pr: PullRequest }) {
     >
       <HoverCard.Target>
         <Group gap={3} wrap="nowrap" style={{ cursor: "default" }} aria-label={`Checks: ${words}`} role="img">
-          <Icon
-            size={18}
-            stroke={3}
-            color={`var(--mantine-color-${visual.color}-6)`}
-            // Checks still running pulse, like a review in progress.
-            className="er-breathe"
-            data-running={ci.state === "PENDING" || ci.state === "EXPECTED"}
-          />
+          {ci.state === "PENDING" || ci.state === "EXPECTED" ? (
+            // Checks still running bounce, like a review in progress.
+            <span className="er-ci-running">
+              <DotMatrixEq bars={5} height={14} pitch={3} color={`var(--mantine-color-${visual.color}-6)`} />
+            </span>
+          ) : (
+            <Icon size={18} stroke={3} color={`var(--mantine-color-${visual.color}-6)`} />
+          )}
           {count !== null && (
             <Text size="xs" c={ci.failed > 0 ? "red.6" : "dimmed"} fw={ci.failed > 0 ? 600 : 400}>
               {count}

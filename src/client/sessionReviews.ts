@@ -36,3 +36,19 @@ export function clearReRequested(reviews: SessionReviews, queue: ReviewsResponse
 export function reviewEvents(reviews: SessionReviews): Record<string, ReviewEvent> {
   return Object.fromEntries(Object.entries(reviews).map(([id, review]) => [id, review.event]));
 }
+
+/**
+ * Whether a review you posted this session settles the pull request for now,
+ * locking its review buttons. Approving and asking for changes do. A plain
+ * comment doesn't: it gives no verdict, so you can still give one after it.
+ */
+export function locksReview(event: ReviewEvent | undefined): boolean {
+  return event === "APPROVE" || event === "REQUEST_CHANGES";
+}
+
+/** Each review's colour: a comment is neutral, not the orange of changes requested. */
+export const EVENT_COLOR: Record<ReviewEvent, string> = {
+  APPROVE: "teal",
+  REQUEST_CHANGES: "orange",
+  COMMENT: "blue",
+};

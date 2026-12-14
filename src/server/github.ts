@@ -427,7 +427,6 @@ export function buildCiStatus(rollup: RawRollup | null): CiStatus {
 
 export interface ReviewQueryOptions {
   includeTeamRequests: boolean;
-  hideDrafts: boolean;
   limit: number;
 }
 
@@ -470,7 +469,6 @@ export class GitHubClient {
   buildSearchQuery(opts: ReviewQueryOptions): string {
     const parts = ["is:open", "is:pr", "archived:false"];
     parts.push(opts.includeTeamRequests ? "review-requested:@me" : "user-review-requested:@me");
-    if (opts.hideDrafts) parts.push("-is:draft");
     return parts.join(" ");
   }
 

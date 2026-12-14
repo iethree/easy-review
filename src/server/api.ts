@@ -5,7 +5,6 @@
  * the tests can run the whole router against a stubbed GitHub.
  */
 
-import { POSITIVE_EMOJIS, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { parseDiff } from "../shared/diff.ts";
 import { isGitHubImage, TOKEN_HOSTS } from "../shared/githubImage.ts";
 import type {
@@ -155,16 +154,15 @@ export function createApi({ getToken }: ApiOptions) {
 
   async function handleReviews(gh: GitHubClient, url: URL): Promise<Response> {
     const includeTeamRequests = url.searchParams.get("teams") !== "0";
-    const hideDrafts = url.searchParams.get("drafts") === "0";
     const fresh = url.searchParams.get("fresh") === "1";
-    const key = `${includeTeamRequests}:${hideDrafts}`;
+    const key = String(includeTeamRequests);
 
     if (!fresh) {
       const cached = listCache.get(key);
       if (cached) return json(cached);
     }
 
-    const result = await gh.listReviewRequests({ includeTeamRequests, hideDrafts, limit: 100 });
+    const result = await gh.listReviewRequests({ includeTeamRequests, limit: 100 });
     listCache.set(key, result);
     return json(result);
   }
@@ -342,11 +340,6 @@ export function createApi({ getToken }: ApiOptions) {
     }
     if (event !== "APPROVE" && !body.body?.trim()) {
       return fail("A comment is required when requesting changes", 400);
-    }
-    // Enforced here as well as in the UI, so no client can post a bare approval.
-    if (event === "APPROVE" && !startsWithPositiveEmoji(body.body)) {
-      const choices = POSITIVE_EMOJIS.map((e) => e.emoji).join(" ");
-      return fail(`Approvals must start with a positive emoji: ${choices}`, 400);
     }
 
     // Comments on the code travel inside the review. Checked here too, so one

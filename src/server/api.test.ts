@@ -38,17 +38,21 @@ test("without a token, the caller is told to sign in with gh and GitHub is never
   expect(sent).toHaveLength(0);
 });
 
-test("an approval without a positive emoji never reaches GitHub", async () => {
+test("an approval needs no emoji: the review pane sends its summary as written", async () => {
   const sent = stubGitHub();
-  for (const body of [undefined, "", "LGTM", "LGTM 🎉", "👎 not great"]) {
+  for (const body of [undefined, "", "LGTM", "LGTM 🎉"]) {
     const res = await api().handle(review({ event: "APPROVE", body }));
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toContain("positive emoji");
+    expect(res.status).toBe(200);
   }
-  expect(sent).toHaveLength(0);
+  expect(sent.map((s) => s.body)).toEqual([
+    { event: "APPROVE" },
+    { event: "APPROVE" },
+    { event: "APPROVE", body: "LGTM" },
+    { event: "APPROVE", body: "LGTM 🎉" },
+  ]);
 });
 
-test("an approval that starts with one is posted exactly as written", async () => {
+test("an approval that starts with an emoji is posted exactly as written", async () => {
   const sent = stubGitHub();
   const res = await api().handle(review({ event: "APPROVE", body: "🎉 Nice work" }));
   expect(res.status).toBe(200);
@@ -106,18 +110,13 @@ test("comments on the code go up inside the review, on the commit they were writ
   });
 });
 
-test("an approval carries its comments too, and the emoji rule still applies", async () => {
+test("an approval carries its comments too", async () => {
   const sent = stubGitHub();
   const res = await api().handle(
     review({ event: "APPROVE", body: "🎉 Nice", commitId: "abc1234", comments: [lineComment()] }),
   );
   expect(res.status).toBe(200);
   expect(sent[0]?.body).toMatchObject({ event: "APPROVE", body: "🎉 Nice", commit_id: "abc1234" });
-
-  const bare = await api().handle(
-    review({ event: "APPROVE", body: "LGTM", commitId: "abc1234", comments: [lineComment()] }),
-  );
-  expect(bare.status).toBe(400);
   expect(sent).toHaveLength(1);
 });
 

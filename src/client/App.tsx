@@ -27,7 +27,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeTarget, isActive, prKey, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import { inReviewerOrder } from "../shared/reviewerOrder.ts";
-import { leadingEmoji } from "../shared/approval.ts";
+import { leadingEmoji, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { matchesQuery, parseQuery, upsertToken } from "../shared/filter.ts";
 import type { PullRequest, ReviewEvent, ReviewVerdict } from "../shared/types.ts";
 import { EVENT_LABEL, submitReview } from "./api.ts";
@@ -59,7 +59,7 @@ import { actionForKey, type Pane } from "./keymap.ts";
 import { resolveTab, reviewTab, tabOrder } from "./previewTabs.ts";
 import { isReviewed } from "./reviewMeta.ts";
 import { rowKey, rowName, targetRows } from "./reviewRows.ts";
-import { clearReRequested, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
+import { clearReRequested, EVENT_COLOR, locksReview, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
 
 type Tab = "queue" | "reviewed" | "hidden" | "mine";
 type VerdictFilter = ReviewVerdict | "all";
@@ -229,9 +229,12 @@ export function App() {
     [ai.jobs],
   );
 
+  const hideDrafts = settings.hideDrafts;
+  /** Review's rows, less drafts while the list's toggle hides them. */
+  const queuePrs = useMemo(() => (hideDrafts ? prs.filter((pr) => !pr.isDraft) : prs), [prs, hideDrafts]);
   const visible = useMemo(
-    () => filterAndSort(prs, parsed, sort, reviewed, aiReviewed),
-    [prs, parsed, sort, reviewed, aiReviewed],
+    () => filterAndSort(queuePrs, parsed, sort, reviewed, aiReviewed),
+    [queuePrs, parsed, sort, reviewed, aiReviewed],
   );
   const visibleMine = useMemo(
     () => filterAndSort(mine.pullRequests, parseQuery(mineQuery), sort, reviewed, aiReviewed),
@@ -331,6 +334,14 @@ export function App() {
     },
     [setSelectedId, narrow],
   );
+
+  /** Whether a row may be approved: an open pull request, not yours, not approved or changed already. */
+  const canApprove = useCallback(
+    (pr: PullRequest) =>
+      !pr.target && (!isReviewed(pr) || pr.state === "OPEN") && !locksReview(reviewed[pr.id]) && !isOwn(pr),
+    [reviewed, isOwn],
+  );
+  const listApprove = useMemo(() => ({ can: canApprove, ask: askApprove }), [canApprove, askApprove]);
 
   /**
    * Archive a row out of Review — a pull request, or Claude's reviews of a diff
@@ -652,8 +663,8 @@ export function App() {
       // If the history tab has been opened, it now has a new first entry.
       if (historyRef.current.pullRequests.length > 0) historyRef.current.refresh();
       notifications.show({
-        color: event === "APPROVE" ? "teal" : "orange",
-        title: `${event === "APPROVE" ? `${leadingEmoji(body)} ` : ""}${EVENT_LABEL[event]} · ${pr.repo}#${pr.number}${
+        color: EVENT_COLOR[event],
+        title: `${event === "APPROVE" && startsWithPositiveEmoji(body) ? `${leadingEmoji(body)} ` : ""}${EVENT_LABEL[event]} · ${pr.repo}#${pr.number}${
           drafts.length > 0 ? ` · ${drafts.length} comment${drafts.length === 1 ? "" : "s"}` : ""
         }`,
         message: (
@@ -760,10 +771,10 @@ export function App() {
         case "approve":
           // Step one only: this opens the confirmation. Confirming is a
           // second, separate Enter (or click) in the box it opens.
-          if (selected && canReviewSelected && !reviewed[selected.id] && !isOwn(selected)) askApprove(selected);
+          if (selected && canReviewSelected && !locksReview(reviewed[selected.id]) && !isOwn(selected)) askApprove(selected);
           return;
         case "requestChanges":
-          if (selected && canReviewSelected && !reviewed[selected.id]) {
+          if (selected && canReviewSelected && !locksReview(reviewed[selected.id])) {
             // The comment box lives in the preview, so it has to be showing.
             if (narrow) setExpanded(true);
             setApproveFor(null);
@@ -917,6 +928,11 @@ export function App() {
         inputRef={searchRef}
         refresh={listRefresh}
         aiFilter={ai.available}
+        drafts={
+          tab === "queue"
+            ? { hidden: hideDrafts, onToggle: () => update({ ...settings, hideDrafts: !hideDrafts }) }
+            : undefined
+        }
         sort={sort}
         onSortChange={setSort}
       />
@@ -937,13 +953,14 @@ export function App() {
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setMineQuery("")}
       onRetry={() => void mine.refresh()}
+      approve={listApprove}
       ai={queueAi}
     />
   ) : tab !== "reviewed" ? (
     <QueueList
       variant={tab === "hidden" ? "hidden" : "queue"}
       rows={tab === "hidden" ? hiddenPrs : visible}
-      total={tab === "hidden" ? hiddenPrs.length : prs.length}
+      total={tab === "hidden" ? hiddenPrs.length : queuePrs.length}
       loaded={data !== null}
       loading={loading}
       error={error}
@@ -954,7 +971,8 @@ export function App() {
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setQuery("")}
       onRetry={() => void refresh()}
-      onUnhide={toggleHidden}
+      onToggleHidden={toggleHidden}
+      approve={listApprove}
       ai={queueAi}
     />
   ) : (
@@ -1019,8 +1037,8 @@ export function App() {
               <Tabs.Tab value="queue" leftSection={<IconInbox size={14} />}>
                 <Group gap={6} wrap="nowrap">
                   Review
-                  <Badge size="xs" variant="light" color={prs.length > 0 ? "indigo" : "gray"}>
-                    {prs.length}
+                  <Badge size="xs" variant="light" color={queuePrs.length > 0 ? "indigo" : "gray"}>
+                    {queuePrs.length}
                   </Badge>
                 </Group>
               </Tabs.Tab>

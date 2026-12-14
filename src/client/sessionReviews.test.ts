@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PullRequest, ReviewsResponse } from "../shared/types.ts";
-import { clearReRequested, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
+import { clearReRequested, EVENT_COLOR, locksReview, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
 
 const at = Date.parse("2026-11-05T10:00:00Z");
 
@@ -35,4 +35,17 @@ test("an unreadable fetch time changes nothing", () => {
 
 test("events by pull request id", () => {
   expect(reviewEvents(reviews)).toEqual({ a: "REQUEST_CHANGES", b: "APPROVE" });
+});
+
+test("a plain comment is not a verdict: it neither locks the review nor looks like changes requested", () => {
+  expect(locksReview("COMMENT")).toBe(false);
+  expect(EVENT_COLOR.COMMENT).not.toBe(EVENT_COLOR.REQUEST_CHANGES);
+});
+
+test("approving or asking for changes locks the review, as before", () => {
+  expect(locksReview("APPROVE")).toBe(true);
+  expect(locksReview("REQUEST_CHANGES")).toBe(true);
+  expect(locksReview(undefined)).toBe(false);
+  expect(EVENT_COLOR.REQUEST_CHANGES).toBe("orange");
+  expect(EVENT_COLOR.APPROVE).toBe("teal");
 });

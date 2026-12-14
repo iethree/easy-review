@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, type CSSProperties } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { inFlightReviews, statusLine } from "../inFlight.ts";
 import { duration, useTick } from "./AiReviewPanel.tsx";
+import { DotMatrixEq } from "./Loading.tsx";
 import { ReviewerIcon, ReviewerLooksContext, reviewerColor } from "./ReviewerIcon.tsx";
 
 interface Props {
@@ -119,7 +120,7 @@ function FlightCard({
       </Text>
 
       <div className="er-flight-status" title={line}>
-        {queued ? <span className="er-flight-dot" aria-hidden="true" /> : <Loader size={12} color="currentColor" />}
+        {queued ? <DotMatrixEq idle bars={5} height={12} pitch={3} /> : <Loader size={12} color="currentColor" />}
         <span className="er-flight-line">{line}</span>
       </div>
 
