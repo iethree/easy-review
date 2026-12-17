@@ -1,5 +1,5 @@
 /**
- * Local review jobs: queue → prepare a worktree → run Claude → keep the result.
+ * Local review jobs: queue → prepare a worktree → run Claude or Codex → keep the result.
  *
  * Jobs are saved to ~/.easy-review/reviews as they progress, so a finished
  * review survives a restart; one that was mid-flight when the server stopped
@@ -18,9 +18,11 @@ import {
   CHECKOUT_MAX_AGE_DAYS,
   DEFAULT_AI_CONFIG,
   activeInstructions,
+  defaultModel,
   isActive,
   isBusy,
   prKey,
+  providerName,
   reviewKey,
   type AiChatMessage,
   type AiQuestion,
@@ -43,8 +45,10 @@ import {
   questionMessage,
   runClaude,
   type ClaudeProcess,
+  type ClaudeRun,
   type StreamState,
 } from "./claude.ts";
+import { runCodex } from "./codex.ts";
 import { loadConfig, parseCloneMap, saveConfig } from "./config.ts";
 import { checkoutRefs, prepareCommitWorktree, prepareWorktree, removeWorktree, resolveClone } from "./git.ts";
 import { localPaths } from "./paths.ts";
@@ -342,6 +346,8 @@ export class ReviewJobs {
       reviewerName: reviewer.name,
       instructions: reviewer.instructions,
       concurrency: reviewer.concurrency,
+      provider: reviewer.provider,
+      modelChoice: reviewer.model,
       // Taken now, like the reviewer's: what you switch on or off later is for later reviews.
       globalInstructions: activeInstructions(this.config.globalInstructions),
       ...target,
@@ -415,8 +421,9 @@ export class ReviewJobs {
     const job = this.jobs.get(id);
     if (!job) throw new ChatError("No such review");
     if (isActive(job.status)) throw new ChatError("Wait for the review to finish.");
-    if (job.chatPhase) throw new ChatError("Claude is still answering the last question.");
-    if (!job.sessionId) throw new ChatError("This review has no Claude session to continue.");
+    const agent = providerName(job.provider);
+    if (job.chatPhase) throw new ChatError(`${agent} is still answering the last question.`);
+    if (!job.sessionId) throw new ChatError(`This review has no ${agent} session to continue.`);
     const cwd = job.worktreePath;
     if (!cwd || !(await access(cwd).then(() => true, () => false))) {
       throw new ChatError("Its checkout has been removed, so its session can't be continued. Re-run the review to ask about it.");
@@ -472,11 +479,13 @@ export class ReviewJobs {
     let session = sessionId;
     try {
       let seen = 0;
-      const result = await runClaude({
+      const result = await this.runAgent(job, {
         cwd,
+        prompt,
+        resume: sessionId,
         // The mode it reviewed in; reviews from before the setting continue in safe mode.
-        args: buildArgs(prompt, { ...config, yolo: job.yolo ?? false }, sessionId, job.kind),
-        timeoutMs: config.timeoutMinutes * 60_000,
+        yolo: job.yolo ?? false,
+        config,
         onSpawn: (proc) => {
           this.chats.set(job.id, proc);
           if (this.chatsStopped.has(job.id)) proc.kill();
@@ -498,8 +507,8 @@ export class ReviewJobs {
               result.timedOut
                 ? `Timed out after ${config.timeoutMinutes} minutes.`
                 : r && !r.ok
-                  ? `Claude stopped with an error${r.text ? `: ${r.text.slice(0, 300)}` : "."}`
-                  : `claude exited with code ${result.exitCode} without an answer.${
+                  ? `${providerName(job.provider)} stopped with an error${r.text ? `: ${r.text.slice(0, 300)}` : "."}`
+                  : `${job.provider ?? "claude"} exited with code ${result.exitCode} without an answer.${
                       result.stderr.trim() ? ` ${result.stderr.trim().split("\n").slice(-3).join(" ")}` : ""
                     }`,
               true,
@@ -698,7 +707,7 @@ export class ReviewJobs {
 
       this.update(job, {
         status: "reviewing",
-        phase: "Claude is reading the diff",
+        phase: `${providerName(job.provider)} is reading the diff`,
         worktreePath: worktree.path,
         headSha: worktree.headSha,
         clonePath: clone.path,
@@ -710,9 +719,8 @@ export class ReviewJobs {
       // Questions asked before now go in the prompt; any asked after are sent
       // as messages, in order, so the nth is message n + 1 (the prompt is the first).
       const early = job.questions?.length ?? 0;
-      const result = await runClaude({
+      const result = await this.runAgent(job, {
         cwd: worktree.path,
-        args: buildArgs(null, config, undefined, job.kind),
         // Legacy jobs, from before reviewers, re-run with the old setting.
         prompt: buildPrompt(
           job,
@@ -720,7 +728,8 @@ export class ReviewJobs {
           (job.questions ?? []).map((q) => q.text),
           job.globalInstructions,
         ),
-        timeoutMs: config.timeoutMinutes * 60_000,
+        yolo: config.yolo,
+        config,
         onSpawn: (proc) => {
           onSpawn(proc);
           // Asked while it was starting: too late for the prompt, too early to have been sent.
@@ -777,8 +786,8 @@ export class ReviewJobs {
         const why = result.timedOut
           ? `Timed out after ${config.timeoutMinutes} minutes.`
           : r && !r.ok
-            ? `Claude stopped with an error${r.text ? `: ${r.text.slice(0, 300)}` : "."}`
-            : `claude exited with code ${result.exitCode} without a review.`;
+            ? `${providerName(job.provider)} stopped with an error${r.text ? `: ${r.text.slice(0, 300)}` : "."}`
+            : `${job.provider ?? "claude"} exited with code ${result.exitCode} without a review.`;
         this.finish(job, { status: "failed", phase: "Failed", error: why, stderrTail: tail });
       }
     } catch (err) {
@@ -789,6 +798,46 @@ export class ReviewJobs {
         error: cancelled ? null : err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  /**
+   * Runs the review's CLI, Claude Code or Codex, as its reviewer was set.
+   * With `resume`, asks `prompt` in that session: a question in the chat.
+   * Without, starts the review, which takes questions while it runs.
+   */
+  private runAgent(
+    job: AiReviewJob,
+    opts: {
+      cwd: string;
+      prompt: string;
+      resume?: string;
+      yolo: boolean;
+      config: AiReviewConfig;
+      onState: (state: StreamState) => void;
+      onSpawn: (proc: ClaudeProcess) => void;
+    },
+  ): Promise<ClaudeRun> {
+    const { cwd, prompt, resume, yolo, config, onState, onSpawn } = opts;
+    const provider = job.provider ?? "claude";
+    // A reviewer on the default takes its provider's model in Settings, if one is set there.
+    const model = job.modelChoice || defaultModel(provider, config);
+    const timeoutMs = config.timeoutMinutes * 60_000;
+    if (provider === "codex") {
+      return runCodex({
+        cwd,
+        prompt,
+        session: resume,
+        chat: resume !== undefined,
+        settings: { model, effort: config.effort, yolo, kind: job.kind },
+        timeoutMs,
+        onState,
+        onSpawn,
+      });
+    }
+    const settings = { model, effort: config.effort, yolo };
+    return resume !== undefined
+      ? runClaude({ cwd, args: buildArgs(prompt, settings, resume, job.kind), timeoutMs, onState, onSpawn })
+      : runClaude({ cwd, args: buildArgs(null, settings, undefined, job.kind), prompt, timeoutMs, onState, onSpawn });
   }
 
   private async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {

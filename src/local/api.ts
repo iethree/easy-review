@@ -1,16 +1,22 @@
 /**
- * /api/local/* — the routes that run Claude Code reviews on this machine.
- * The client asks /api/local/status first; if the claude CLI isn't there,
- * every robot stays hidden.
+ * /api/local/* — the routes that run Claude Code and Codex reviews on this
+ * machine. The client asks /api/local/status first; if neither the claude
+ * nor the codex CLI is there, every robot stays hidden.
  */
 
 import {
   CHECKOUT_MAX_AGE_DAYS,
+  PROVIDERS,
+  providerName,
   resumeCommand,
+  type AiProvider,
   type CheckoutsResponse,
+  type CliStatus,
   type LocalStatus,
+  type ModelsResponse,
 } from "../shared/aiReview.ts";
-import { detectClaude, reviewSystemPrompt, type ClaudeStatus } from "./claude.ts";
+import { detectCli, reviewSystemPrompt } from "./claude.ts";
+import { listModels } from "./models.ts";
 import { ClaudeLogin } from "./claudeLogin.ts";
 import { GitHubError } from "../server/github.ts";
 import { ChatError, type ReviewJobs } from "./jobs.ts";
@@ -45,19 +51,38 @@ function json(body: unknown, status = 200): Response {
 
 const fail = (error: string, status: number) => json({ error }, status);
 
-async function body(request: Request): Promise<{ name?: unknown; instructions?: unknown; order?: unknown }> {
+async function body(
+  request: Request,
+): Promise<{ name?: unknown; instructions?: unknown; concurrency?: unknown; provider?: unknown; model?: unknown; order?: unknown }> {
   const parsed = (await request.json().catch(() => null)) as unknown;
   return parsed && typeof parsed === "object" ? parsed : {};
 }
 
+/** Models change with a CLI's releases, not by the minute; listing claude's starts a session. */
+const MODELS_MAX_AGE_MS = 60 * 60_000;
+
 export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
   // `claude --version` costs a process spawn; re-check at most once a minute.
-  let claude: { value: ClaudeStatus; at: number } | null = null;
-  async function claudeStatus(): Promise<ClaudeStatus> {
-    if (!claude || Date.now() - claude.at > 60_000) {
-      claude = { value: await detectClaude(), at: Date.now() };
+  const clis = new Map<AiProvider, { value: CliStatus; at: number }>();
+  async function cliStatus(provider: AiProvider): Promise<CliStatus> {
+    const known = clis.get(provider);
+    if (known && Date.now() - known.at <= 60_000) return known.value;
+    const value = await detectCli(provider);
+    clis.set(provider, { value, at: Date.now() });
+    return value;
+  }
+
+  let models: { value: Promise<ModelsResponse>; at: number } | null = null;
+  function modelList(refresh: boolean): Promise<ModelsResponse> {
+    if (refresh || !models || Date.now() - models.at > MODELS_MAX_AGE_MS) {
+      const value = Promise.all(PROVIDERS.map(listModels)).then((providers) => ({ providers }));
+      models = { value, at: Date.now() };
+      // A failure isn't kept: the next ask tries again.
+      value.catch(() => {
+        if (models?.value === value) models = null;
+      });
     }
-    return claude.value;
+    return models.value;
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -68,7 +93,8 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
     try {
       if (parts[0] === "status" && method === "GET") {
         const body: LocalStatus = {
-          claude: await claudeStatus(),
+          claude: await cliStatus("claude"),
+          codex: await cliStatus("codex"),
           root: localPaths().root,
           ...jobs.counts(),
         };
@@ -85,6 +111,10 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           return json(login.sendCode(code));
         }
         if (parts[2] === "cancel" && !parts[3] && method === "POST") return json(login.cancel());
+      }
+
+      if (parts[0] === "models" && !parts[1] && method === "GET") {
+        return json(await modelList(url.searchParams.get("refresh") === "1"));
       }
 
       if (parts[0] === "config" && parts[1] === "fixed" && method === "GET") {
@@ -184,8 +214,10 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           if (chosen.length === 0 || chosen.length !== new Set(ids).size) {
             return fail("Choose one or more reviewers that exist.", 400);
           }
-          if (!(await claudeStatus()).available) {
-            return fail("The claude CLI isn't available to the server.", 503);
+          for (const provider of new Set(chosen.map((r) => r.provider))) {
+            if (!(await cliStatus(provider)).available) {
+              return fail(`The ${provider} CLI isn't available to the server, and ${providerName(provider)} reviewers need it.`, 503);
+            }
           }
           const started =
             kind === "pr"

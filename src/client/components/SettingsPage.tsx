@@ -28,9 +28,9 @@ import type { LocalStatus } from "../../shared/aiReview.ts";
 import { withLook } from "../../shared/reviewerLook.ts";
 import type { Settings } from "../../shared/types.ts";
 import { CheckoutSettings } from "./CheckoutSettings.tsx";
-import { ClaudeSettings } from "./ClaudeSettings.tsx";
 import { GlobalInstructionsSettings } from "./GlobalInstructionsSettings.tsx";
 import { DISCARD, ReviewersSettings } from "./ReviewersSettings.tsx";
+import { ReviewSettings } from "./ReviewSettings.tsx";
 import { ShortcutsSettings } from "./ShortcutsSettings.tsx";
 import type { useReviewers } from "../hooks/useReviewers.ts";
 
@@ -39,7 +39,7 @@ interface Props {
   settings: Settings;
   onChange: (next: Settings) => void;
   onReset: () => void;
-  /** Local Claude reviews: only offered when the server supports them. */
+  /** Local reviews, in Claude Code or Codex: only offered when the server supports them. */
   local: { supported: boolean; status: LocalStatus | null };
   reviewers: ReturnType<typeof useReviewers>;
   /** The section showing: App's, so "Edit reviewers…" can open straight to it. */
@@ -51,7 +51,7 @@ export type SettingsSection =
   | "queue"
   | "appearance"
   | "shortcuts"
-  | "claude"
+  | "review"
   | "reviewers"
   | "instructions"
   | "checkouts";
@@ -71,7 +71,7 @@ export function SettingsPage({
   section: wanted,
   onSectionChange,
 }: Props) {
-  // The Claude sections exist only where reviews can run.
+  // The review sections exist only where reviews can run.
   const section =
     local.supported || wanted === "queue" || wanted === "appearance" || wanted === "shortcuts" ? wanted : "queue";
 
@@ -108,7 +108,7 @@ export function SettingsPage({
     { value: "shortcuts", label: "Keyboard shortcuts", icon: <IconKeyboard size={16} /> },
     ...(local.supported
       ? [
-          { value: "claude" as const, label: "Claude review", icon: <IconRobot size={16} /> },
+          { value: "review" as const, label: "AI review", icon: <IconRobot size={16} /> },
           { value: "reviewers" as const, label: "Reviewers", icon: <IconUsers size={16} /> },
           { value: "instructions" as const, label: "Global instructions", icon: <IconWorld size={16} /> },
           { value: "checkouts" as const, label: "Checkouts", icon: <IconFolder size={16} /> },
@@ -160,8 +160,13 @@ export function SettingsPage({
                 <CheckoutSettings active />
               ) : section === "instructions" && local.supported ? (
                 <GlobalInstructionsSettings />
-              ) : section === "claude" && local.supported ? (
-                <ClaudeSettings status={local.status} opened onOpenReviewers={() => onSectionChange("reviewers")} />
+              ) : section === "review" && local.supported ? (
+                <ReviewSettings
+                  status={local.status}
+                  reviewers={reviewers.reviewers}
+                  opened
+                  onOpenReviewers={() => onSectionChange("reviewers")}
+                />
               ) : (
                 <Stack gap="lg">
                   <Box>

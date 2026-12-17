@@ -1,0 +1,72 @@
+# Runs a cancelled macOS job again.
+#
+# macOS runners are sometimes not available. Then a job that targets one
+# waits in the queue until its timeout-minutes run out, and GitHub cancels it
+# without running a step: the job's conclusion is "cancelled" and the run's is
+# "failure". When a Checks or Release run ends without success, this workflow
+# re-runs that run's cancelled macOS jobs, at most until the run's third
+# attempt.
+#
+# A run that a newer run of the same workflow, branch and event replaces is
+# left alone: its cancel was the concurrency group's, or the newer run makes
+# it moot. That matters for Release, where a re-run of an older push would
+# release older code under a newer version.
+#
+# GitHub runs workflow_run workflows from the default branch, so a change to
+# this file takes effect once it is on main.
+
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [Checks, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      EVENT: ${{ github.event.workflow_run.event }}
+    steps:
+      - name: Re-run cancelled macOS jobs
+        run: |
+          set -euo pipefail
+
+          newest=$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 \
+            --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $newest of $WORKFLOW on $BRANCH is newer than run $RUN_ID, so run $RUN_ID is not re-run."
+            exit 0
+          fi
+
+          # The latest attempt's jobs.
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+            .jobs[]
+            | select(.conclusion == "cancelled" or .conclusion == "timed_out")
+            | select(any(.labels[]; startswith("macos")))
+            | .id')
+          count=$(printf '%s' "$jobs" | grep -c . || true)
+
+          if [ "$count" -eq 0 ]; then
+            echo "Run $RUN_ID of $WORKFLOW has no cancelled macOS jobs."
+          elif [ "$count" -eq 1 ]; then
+            echo "Re-running job $jobs of $WORKFLOW run $RUN_ID."
+            gh api -X POST "repos/$GH_REPO/actions/jobs/$jobs/rerun"
+          else
+            # One job's re-run starts a new attempt, and no other job can be
+            # re-run until it ends, so run the whole run again.
+            echo "Re-running all of $WORKFLOW run $RUN_ID ($count cancelled macOS jobs)."
+            gh run rerun "$RUN_ID"
+          fi

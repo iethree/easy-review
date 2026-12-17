@@ -34,9 +34,9 @@ const FAST = 1_500;
 const SLOW = 30_000;
 
 /**
- * Local Claude reviews. `available` is false until the server has reported its
- * status, and whenever the claude CLI can't be found; every robot in the UI
- * hides accordingly.
+ * Local Claude and Codex reviews. `available` is false until the server has
+ * reported its status, and whenever neither the claude nor the codex CLI can
+ * be found; every robot in the UI hides accordingly.
  */
 export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   const [status, setStatus] = useState<LocalStatus | null>(null);
@@ -160,9 +160,9 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   );
 
   return {
-    /** The server can run reviews, and the claude CLI was found. */
-    available: supported && status?.claude.available === true,
-    /** The server has reported its status (the claude CLI may still be missing). */
+    /** The server can run reviews, and the claude or codex CLI was found. */
+    available: supported && (status?.claude.available === true || status?.codex?.available === true),
+    /** The server has reported its status (the CLIs may still be missing). */
     supported,
     status,
     jobs,

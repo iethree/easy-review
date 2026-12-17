@@ -12,6 +12,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return json;
 }
 
+export type ReviewerInput = Pick<Reviewer, "name" | "instructions" | "concurrency" | "provider" | "model">;
+
 /** The reviewers in ~/.easy-review/reviewers, and the means to change them. */
 export function useReviewers(enabled: boolean) {
   const [reviewers, setReviewers] = useState<Reviewer[] | null>(null);
@@ -28,7 +30,7 @@ export function useReviewers(enabled: boolean) {
   }, [enabled, refresh]);
 
   const create = useCallback(
-    async (input: Pick<Reviewer, "name" | "instructions" | "concurrency">) => {
+    async (input: ReviewerInput) => {
       const created = await call<Reviewer>("/api/local/reviewers", { method: "POST", body: JSON.stringify(input) });
       await refresh();
       return created;
@@ -37,7 +39,7 @@ export function useReviewers(enabled: boolean) {
   );
 
   const update = useCallback(
-    async (id: string, input: Pick<Reviewer, "name" | "instructions" | "concurrency">) => {
+    async (id: string, input: ReviewerInput) => {
       const saved = await call<Reviewer>(`/api/local/reviewers/${id}`, { method: "PUT", body: JSON.stringify(input) });
       await refresh();
       return saved;

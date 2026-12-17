@@ -289,6 +289,7 @@ export function AiReviewPanel({ pr, job, onStart, onCancel, onRemove, onFindingA
         {detail && (
           <Text size="10px" c="dimmed" mt="xs" style={{ lineHeight: 1.6 }}>
             Commit {job.headSha.slice(0, 7)}
+            {detail.provider === "codex" && " · Codex"}
             {detail.model && ` · ${detail.model}`}
             {running
               ? ` · ${activity.length} step${activity.length === 1 ? "" : "s"} so far`

@@ -1,6 +1,11 @@
 # Lint, type checks and tests, on every push to main and every commit pushed
-# to a pull request. macOS, because some tests drive macOS tools (codesign,
-# ditto) — see desktop/updates.test.ts.
+# to a pull request.
+#
+# Most of it runs on Linux, where runners are plentiful. Tests that drive
+# macOS tools (codesign, ditto) are in *.macos.test.ts files: they skip on
+# Linux and run in the macos job. macOS runners are sometimes not available,
+# and then that job is cancelled when it times out in the queue. The Retry
+# workflow (retry.yml) runs it again.
 
 name: Checks
 
@@ -18,8 +23,9 @@ permissions:
   contents: read
 
 jobs:
+  # The "checks for merge" ruleset requires this job by its name, "checks".
   checks:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -36,3 +42,18 @@ jobs:
       - run: bun run typecheck
 
       - run: bun test
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      # A filter, not a path: every test file whose path contains "macos.test".
+      - run: bun test macos.test

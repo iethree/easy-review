@@ -43,6 +43,8 @@ test("a reviewer file is a name in a header, then the instructions", () => {
     name: "Security",
     instructions: "Look for injection.",
     concurrency: null,
+    provider: "claude",
+    model: "",
   });
 });
 
@@ -52,6 +54,8 @@ test("a file without the header is named after the file", () => {
     name: "Data model",
     instructions: "Check the migrations.",
     concurrency: null,
+    provider: "claude",
+    model: "",
   });
 });
 
@@ -63,6 +67,25 @@ test("a reviewer can have a limit of its own on how many of its reviews run at o
   expect(parseReviewerFile("x", "---\nname: X\nconcurrency: 0\n---\nBody").concurrency).toBeNull();
   expect(parseReviewerFile("x", "---\nname: X\nconcurrency: lots\n---\nBody").concurrency).toBeNull();
   expect(parseReviewerFile("x", "---\nname: X\nconcurrency: 7\n---\nBody").concurrency).toBeNull();
+});
+
+test("a reviewer can run in Codex, on a model of its own", () => {
+  const text = formatReviewerFile({ name: "Fast", instructions: "Skim.", provider: "codex", model: "gpt-6.2-sol" });
+  expect(text).toBe("---\nname: Fast\nprovider: codex\nmodel: gpt-6.2-sol\n---\n\nSkim.\n");
+  expect(parseReviewerFile("fast", text)).toMatchObject({ provider: "codex", model: "gpt-6.2-sol" });
+  // Claude, on its default, needs neither line.
+  expect(formatReviewerFile({ name: "X", instructions: "Y", provider: "claude", model: "" })).toBe("---\nname: X\n---\n\nY\n");
+  expect(parseReviewerFile("x", "---\nmodel: opus[1m]\n---\nBody")).toMatchObject({ provider: "claude", model: "opus[1m]" });
+  // A provider or model it couldn't run with: the default.
+  expect(parseReviewerFile("x", "---\nprovider: gemini\nmodel: --yolo\n---\nBody")).toMatchObject({ provider: "claude", model: "" });
+});
+
+test("a model that could pass for a flag is refused", async () => {
+  await expect(createReviewer({ name: "X", instructions: "Y", model: "--dangerous" })).rejects.toThrow("model");
+  await expect(createReviewer({ name: "X", instructions: "Y", provider: "gemini" })).rejects.toThrow("provider");
+  const made = await createReviewer({ name: "Codex", instructions: "Y", provider: "codex", model: "gpt-6-luna" });
+  expect(made).toMatchObject({ provider: "codex", model: "gpt-6-luna" });
+  expect((await listReviewers()).find((r) => r.id === made.id)).toMatchObject({ provider: "codex", model: "gpt-6-luna" });
 });
 
 test("quoted names and Windows line endings are fine", () => {
@@ -87,6 +110,8 @@ test("the first run turns the old standing instructions into a reviewer called G
     name: "General",
     instructions: "My old instructions.",
     concurrency: null,
+    provider: "claude",
+    model: "",
   });
   // Only the first run: deleting General later doesn't bring it back.
   await createReviewer({ name: "Security", instructions: "Injection." });
@@ -122,6 +147,8 @@ test("a built-in never overwrites a file of the same name", async () => {
     name: "My layers",
     instructions: "My own.",
     concurrency: null,
+    provider: "claude",
+    model: "",
   });
 });
 
@@ -138,6 +165,8 @@ test("reviewers are created, listed by name, renamed in place and deleted", asyn
     name: "Speed",
     instructions: "Hot loops.",
     concurrency: null,
+    provider: "claude",
+    model: "",
   });
 
   await deleteReviewer(a.id);
@@ -208,7 +237,16 @@ test("the reviewer routes list, create, update and delete", async () => {
   expect(((await created.json()) as { id: string }).id).toBe("security");
 
   const updated = await call("PUT", "reviewers/security", { name: "Sec", instructions: "Auth." });
-  expect(await updated.json()).toEqual({ id: "security", name: "Sec", instructions: "Auth.", concurrency: null });
+  expect(await updated.json()).toEqual({
+    id: "security",
+    name: "Sec",
+    instructions: "Auth.",
+    concurrency: null,
+    provider: "claude",
+    model: "",
+  });
+  const codex = await call("PUT", "reviewers/security", { name: "Sec", instructions: "Auth.", provider: "codex", model: "gpt-6.2-sol" });
+  expect(await codex.json()).toMatchObject({ provider: "codex", model: "gpt-6.2-sol" });
 
   expect((await call("DELETE", "reviewers/security")).status).toBe(200);
   expect((await call("DELETE", "reviewers/layers")).status).toBe(200);
