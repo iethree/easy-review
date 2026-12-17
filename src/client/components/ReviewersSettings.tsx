@@ -10,6 +10,7 @@ import {
   NavLink,
   NumberInput,
   ScrollArea,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -18,18 +19,27 @@ import {
 } from "@mantine/core";
 import { IconAlertTriangle, IconCheck, IconGripVertical, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { MAX_CONCURRENT, type Reviewer } from "../../shared/aiReview.ts";
+import { MAX_CONCURRENT, type AiProvider, type Reviewer } from "../../shared/aiReview.ts";
+import { fromChoice, modelMenu, toChoice } from "../modelMenu.ts";
 import { REVIEWER_COLORS, REVIEWER_ICONS, type ReviewerLook, type ReviewerLooks } from "../../shared/reviewerLook.ts";
 import { moveId } from "../../shared/reviewerOrder.ts";
+import { useModels } from "../hooks/useModels.ts";
 import type { useReviewers } from "../hooks/useReviewers.ts";
 import { REVIEWER_ICON, ReviewerIcon, reviewerColor } from "./ReviewerIcon.tsx";
 
 type Reviewers = ReturnType<typeof useReviewers>;
 
 /** What's in the editor: an existing reviewer (by id), or a new one (null). */
-type Draft = { id: string | null; name: string; instructions: string; concurrency: number | null };
+type Draft = {
+  id: string | null;
+  name: string;
+  instructions: string;
+  concurrency: number | null;
+  provider: AiProvider;
+  model: string;
+};
 
-const NEW: Draft = { id: null, name: "", instructions: "", concurrency: null };
+const NEW: Draft = { id: null, name: "", instructions: "", concurrency: null, provider: "claude", model: "" };
 
 const PLACEHOLDER = `What should this reviewer look for, and how should it report?
 
@@ -81,7 +91,9 @@ export function ReviewersSettings({
       : !saved ||
         saved.name !== draft.name ||
         saved.instructions !== draft.instructions ||
-        saved.concurrency !== draft.concurrency);
+        saved.concurrency !== draft.concurrency ||
+        saved.provider !== draft.provider ||
+        saved.model !== draft.model);
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
@@ -98,7 +110,13 @@ export function ReviewersSettings({
     setSaving(true);
     setError(null);
     try {
-      const input = { name: draft.name, instructions: draft.instructions, concurrency: draft.concurrency };
+      const input = {
+        name: draft.name,
+        instructions: draft.instructions,
+        concurrency: draft.concurrency,
+        provider: draft.provider,
+        model: draft.model,
+      };
       const result = draft.id ? await store.update(draft.id, input) : await store.create(input);
       if (!draft.id) {
         onLookChange(result.id, newLook);
@@ -233,6 +251,11 @@ export function ReviewersSettings({
                     onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })}
                     data-autofocus
                   />
+                  <ModelPicker
+                    provider={draft.provider}
+                    model={draft.model}
+                    onChange={(provider, model) => setDraft({ ...draft, provider, model })}
+                  />
                   <NumberInput
                     label="Reviews at once"
                     description="How many of this reviewer's reviews may run together: 1 for a heavy one, to run them one by one. Empty: as many as the total in Claude review allows."
@@ -252,7 +275,7 @@ export function ReviewersSettings({
                   />
                   <Textarea
                     label="Instructions"
-                    description="Given to Claude after the pull request's title. Claude can also read the full diff, the commit list and the PR description."
+                    description="Given to the model after the pull request's title. It can also read the full diff, the commit list and the PR description."
                     placeholder={PLACEHOLDER}
                     value={draft.instructions}
                     onChange={(e) => setDraft({ ...draft, instructions: e.currentTarget.value })}
@@ -375,5 +398,67 @@ function LookPicker({ look, onChange }: { look: ReviewerLook; onChange: (look: R
 }
 
 function fromReviewer(r: Reviewer): Draft {
-  return { id: r.id, name: r.name, instructions: r.instructions, concurrency: r.concurrency };
+  return {
+    id: r.id,
+    name: r.name,
+    instructions: r.instructions,
+    concurrency: r.concurrency,
+    provider: r.provider,
+    model: r.model,
+  };
+}
+
+function ModelPicker({
+  provider,
+  model,
+  onChange,
+}: {
+  provider: AiProvider;
+  model: string;
+  onChange: (provider: AiProvider, model: string) => void;
+}) {
+  const { models, loading, error, refresh } = useModels(true);
+  const menu = modelMenu(models, { provider, model });
+  const descriptions = new Map(menu.flatMap((g) => g.items.map((i) => [i.value, i.description] as const)));
+  const problems = [error, ...(models?.providers ?? []).filter((p) => p.available && p.error).map((p) => `${p.label}: ${p.error}`)].filter(
+    Boolean,
+  );
+
+  return (
+    <Stack gap={4} maw={480}>
+      <Select
+        label="Model"
+        description="Grouped by CLI, cheapest first. Effort, the time limit and safe or YOLO mode are in Settings, for every reviewer."
+        data={menu}
+        value={toChoice(provider, model)}
+        onChange={(v) => {
+          if (!v) return;
+          const next = fromChoice(v);
+          onChange(next.provider, next.model);
+        }}
+        allowDeselect={false}
+        searchable
+        maxDropdownHeight={360}
+        rightSection={loading ? <Loader size={14} /> : undefined}
+        renderOption={({ option }) => (
+          <div>
+            <Text size="sm">{option.label}</Text>
+            {descriptions.get(option.value) && (
+              <Text size="xs" c="dimmed">
+                {descriptions.get(option.value)}
+              </Text>
+            )}
+          </div>
+        )}
+      />
+      {problems.length > 0 && (
+        <Text size="xs" c="orange">
+          Couldn't list every model ({problems.join("; ")}).{" "}
+          <Text component="button" type="button" size="xs" c="blue" onClick={() => void refresh()} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}>
+            Try again
+          </Text>
+        </Text>
+      )}
+    </Stack>
+  );
 }

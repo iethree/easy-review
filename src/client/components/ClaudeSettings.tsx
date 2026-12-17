@@ -30,12 +30,13 @@ export function ClaudeSettings({
 }) {
   const { config, update, saving } = useLocalConfig(opened);
 
-  if (status && !status.claude.available) {
+  if (status && !status.claude.available && !status.codex?.available) {
     return (
-      <Alert color="orange" variant="light" icon={<IconAlertTriangle size={16} />} title="Claude Code not found">
+      <Alert color="orange" variant="light" icon={<IconAlertTriangle size={16} />} title="Neither Claude Code nor Codex found">
         <Text size="sm">
-          {status.claude.error} Install it, make sure <Code>claude</Code> is on the PATH of the
-          terminal that runs <Code>bun run dev</Code>, and restart the server.
+          {status.claude.error} Install Claude Code or Codex, make sure <Code>claude</Code> or{" "}
+          <Code>codex</Code> is on the PATH of the terminal that runs <Code>bun run dev</Code>, and
+          restart the server.
         </Text>
       </Alert>
     );
@@ -76,16 +77,16 @@ export function ClaudeSettings({
       <Group grow align="flex-start">
         <TextInput
           size="xs"
-          label="Model"
+          label="Claude model"
           placeholder="CLI default"
-          description="An alias like opus or sonnet, or a full model id."
+          description="For Claude reviewers left on the default: an alias like opus or sonnet, or a full model id. Each reviewer can pick its own, in Reviewers."
           value={config.model}
           onChange={(e) => set({ model: e.currentTarget.value })}
         />
         <Select
           size="xs"
           label="Effort"
-          description="How hard Claude thinks before answering."
+          description="How hard the model thinks before answering, in Claude and Codex alike."
           data={EFFORTS.map((e) => ({ value: e, label: e || "CLI default" }))}
           value={config.effort}
           onChange={(v) => set({ effort: (v ?? "") as AiReviewEffort })}
@@ -164,6 +165,7 @@ export function ClaudeSettings({
             <Code>--permission-mode bypassPermissions</Code> and nothing fenced off. Whatever the
             pull request's code, its <Code>.claude/settings.json</Code> hooks or its{" "}
             <Code>.mcp.json</Code> servers do runs as you, with your files, credentials and network.
+            Codex reviewers run with <Code>--dangerously-bypass-approvals-and-sandbox</Code>.
             Switch back to safe mode before reviewing code you don't trust.
           </Text>
         ) : (
@@ -172,13 +174,18 @@ export function ClaudeSettings({
             own worktree with only Read, Grep and Glob (<Code>--tools</Code>), none of the pull
             request's settings or hooks (<Code>--setting-sources user</Code>), no MCP servers (
             <Code>--strict-mcp-config</Code>), and anything else refused (
-            <Code>--permission-mode dontAsk</Code>). Git runs with hooks switched off. Reading isn't
-            confined to the worktree, though: it can read any file you can.
+            <Code>--permission-mode dontAsk</Code>). Codex reviewers run in a read-only sandbox (
+            <Code>--sandbox read-only</Code>) without your Codex config, so without its MCP servers
+            and plugins (<Code>--ignore-user-config</Code>). Git runs with hooks switched off.
+            Reading isn't confined to the worktree, though: it can read any file you can.
           </Text>
         )}
         {status && (
           <Text size="10px" c="dimmed" mt={6}>
-            claude {status.claude.version} · worktrees, clones and saved reviews live in {status.root}
+            {[status.claude.available && `claude ${status.claude.version}`, status.codex?.available && `codex ${status.codex.version}`]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            · worktrees, clones and saved reviews live in {status.root}
           </Text>
         )}
       </Alert>

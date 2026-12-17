@@ -2,7 +2,7 @@
 
 Github's review UI is too slow for the volume of code review I'm doing every day.
 
-This is a fast, multi-paned review UI that uses your local github CLI and claude code CLI for agent review assistance.
+This is a fast, multi-paned review UI that uses your local github CLI, and the Claude Code or Codex CLI, for agent review assistance.
 
 ![screenshot](./preview.png)
 
@@ -11,6 +11,7 @@ This is a fast, multi-paned review UI that uses your local github CLI and claude
 - Worktrees for multitasking.
 - Claude's findings as cards: add the ones you agree with to your review — on their line in the diff where GitHub allows, in the summary otherwise — and submit it from the review pane on the right.
 - Several Claude reviewers at once — "Security", "Performance", your own — each with its own instructions, kept as Markdown files in `~/.easy-review/reviewers`.
+- Each reviewer runs in Claude Code or Codex, on a model of its own: pick it in Settings → Reviewers, from the models each CLI lists, grouped by CLI and cheapest first.
 
 ## How to use
 

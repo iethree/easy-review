@@ -1,4 +1,4 @@
-/** Types for local Claude Code reviews, shared by the local server and the client. */
+/** Types for local Claude Code and Codex reviews, shared by the local server and the client. */
 
 import { overallVerdict, type AiVerdict } from "./findings.ts";
 
@@ -28,13 +28,44 @@ export function isBusy(job: Pick<AiReviewSummary, "status" | "chatPhase">): bool
 
 export type AiReviewEffort = "" | "low" | "medium" | "high" | "xhigh" | "max";
 
+/** The CLI that runs a reviewer: Claude Code (`claude`) or Codex (`codex`). */
+export type AiProvider = "claude" | "codex";
+
+export const PROVIDERS: readonly AiProvider[] = ["claude", "codex"];
+
+/** "Claude" or "Codex", for messages and labels. */
+export function providerName(provider: AiProvider | undefined): string {
+  return provider === "codex" ? "Codex" : "Claude";
+}
+
+/** One model a CLI offers, as its model menu shows it. */
+export interface ModelOption {
+  /** What goes after --model / -m. */
+  value: string;
+  label: string;
+  description: string;
+}
+
+/** A provider's models, cheapest first; none when its CLI isn't there. */
+export interface ProviderModels {
+  provider: AiProvider;
+  label: string;
+  available: boolean;
+  error: string | null;
+  models: ModelOption[];
+}
+
+export interface ModelsResponse {
+  providers: ProviderModels[];
+}
+
 export interface AiReviewConfig {
   /**
    * The standing instructions from before there were reviewers. Only read
    * once, to seed the first reviewer (see src/local/reviewers.ts).
    */
   instructions: string;
-  /** Model alias or id; empty uses the CLI's default. */
+  /** Model alias or id for Claude reviewers left on the default; empty uses the CLI's default. */
   model: string;
   effort: AiReviewEffort;
   timeoutMinutes: number;
@@ -93,7 +124,20 @@ export interface Reviewer {
    * the total allows (AiReviewConfig.maxConcurrent).
    */
   concurrency: number | null;
+  /** The CLI it runs in. */
+  provider: AiProvider;
+  /**
+   * Model alias or id; empty for the default: for Claude, the model in
+   * Settings (AiReviewConfig.model), for Codex, the CLI's own.
+   */
+  model: string;
 }
+
+/**
+ * A model as a reviewer file and a form give it: a CLI's alias or id, which
+ * goes in argv, so nothing that could pass for a flag or hold a space.
+ */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:/@[\]-]{0,127}$/;
 
 /** The most reviews at once, in total or of one reviewer. */
 export const MAX_CONCURRENT = 6;
@@ -176,6 +220,13 @@ export interface AiReviewJob extends AiReviewSummary {
   headRef?: string;
   /** The reviewer's instructions as they were when this review started. */
   instructions: string;
+  /** The CLI it ran in. Absent: Claude, as every review was before there was a choice. */
+  provider?: AiProvider;
+  /**
+   * The reviewer's model then (see Reviewer.model); empty for the default.
+   * Absent on reviews from before reviewers had one: they use Settings'.
+   */
+  modelChoice?: string;
   /** The reviewer's own limit then (see Reviewer.concurrency). Absent on reviews from before there was one. */
   concurrency?: number | null;
   /** The global instructions switched on then. Absent on reviews from before there were any. */
@@ -202,13 +253,16 @@ export interface AiReviewJob extends AiReviewSummary {
   questions?: AiQuestion[];
 }
 
+export interface CliStatus {
+  available: boolean;
+  version: string | null;
+  path: string | null;
+  error: string | null;
+}
+
 export interface LocalStatus {
-  claude: {
-    available: boolean;
-    version: string | null;
-    path: string | null;
-    error: string | null;
-  };
+  claude: CliStatus;
+  codex: CliStatus;
   /** Where worktrees, clones and saved reviews live. */
   root: string;
   running: number;
@@ -334,9 +388,14 @@ export function verdictFor(reviews: readonly AiReviewSummary[], headSha: string)
  * tools, since the directory holds someone else's code; in YOLO mode, as
  * Claude normally runs (you are there to answer its permission prompts).
  */
-export function resumeCommand(job: Pick<AiReviewJob, "worktreePath" | "sessionId" | "yolo">): string | null {
+export function resumeCommand(job: Pick<AiReviewJob, "worktreePath" | "sessionId" | "yolo" | "provider">): string | null {
   if (!job.worktreePath || !job.sessionId) return null;
   const quoted = `'${job.worktreePath.replace(/'/g, `'\\''`)}'`;
+  if (job.provider === "codex") {
+    // Interactive, so you can answer its approval prompts; safe mode keeps it in the read-only sandbox.
+    const fences = job.yolo ? "" : " --sandbox read-only";
+    return `cd ${quoted} && codex resume ${job.sessionId}${fences}`;
+  }
   const fences = job.yolo ? "" : ` --setting-sources user --strict-mcp-config --tools ${SAFE_TOOLS.join(",")}`;
   return `cd ${quoted} && claude --resume ${job.sessionId}${fences}`;
 }
