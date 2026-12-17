@@ -67,6 +67,8 @@ export interface AiReviewConfig {
   instructions: string;
   /** Model alias or id for Claude reviewers left on the default; empty uses the CLI's default. */
   model: string;
+  /** Likewise for Codex reviewers left on the default. */
+  codexModel: string;
   effort: AiReviewEffort;
   timeoutMinutes: number;
   maxConcurrent: number;
@@ -127,10 +129,15 @@ export interface Reviewer {
   /** The CLI it runs in. */
   provider: AiProvider;
   /**
-   * Model alias or id; empty for the default: for Claude, the model in
-   * Settings (AiReviewConfig.model), for Codex, the CLI's own.
+   * Model alias or id; empty for the default: the provider's model in
+   * Settings (see defaultModel), or else the CLI's own.
    */
   model: string;
+}
+
+/** The model a reviewer left on the default runs with: Settings' for its provider; empty for the CLI's own. */
+export function defaultModel(provider: AiProvider, config: Pick<AiReviewConfig, "model" | "codexModel">): string {
+  return provider === "codex" ? config.codexModel : config.model;
 }
 
 /**
@@ -342,6 +349,7 @@ export const GROUND_RULES: InstructionSet = {
 export const DEFAULT_AI_CONFIG: AiReviewConfig = {
   instructions: DEFAULT_INSTRUCTIONS,
   model: "",
+  codexModel: "",
   effort: "",
   timeoutMinutes: 20,
   maxConcurrent: 2,

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activeInstructions, GROUND_RULES, resumeCommand } from "../shared/aiReview.ts";
+import { activeInstructions, defaultModel, GROUND_RULES, resumeCommand } from "../shared/aiReview.ts";
 import { createLocalApi } from "./api.ts";
 import { normalizeConfig } from "./config.ts";
 import { ReviewJobs } from "./jobs.ts";
@@ -14,6 +14,14 @@ test("reviews run in safe mode unless YOLO mode is switched on", () => {
   expect(normalizeConfig({ yolo: "yes" }).yolo).toBe(false);
   // The old read-only switch, off, doesn't turn YOLO on.
   expect(normalizeConfig({ readOnly: false }).yolo).toBe(false);
+});
+
+test("each provider has its own default model, and none means the CLI's own", () => {
+  const config = normalizeConfig({ model: " opus ", codexModel: " gpt-6.2-sol " });
+  expect(defaultModel("claude", config)).toBe("opus");
+  expect(defaultModel("codex", config)).toBe("gpt-6.2-sol");
+  // Configs from before Codex had a default leave it to the CLI.
+  expect(normalizeConfig({ model: "opus" }).codexModel).toBe("");
 });
 
 test("continuing a review in a terminal keeps the mode it ran in", () => {

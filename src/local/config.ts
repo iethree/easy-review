@@ -53,6 +53,7 @@ export function normalizeConfig(input: unknown): AiReviewConfig {
         ? raw.instructions
         : d.instructions,
     model: typeof raw.model === "string" ? raw.model.trim() : d.model,
+    codexModel: typeof raw.codexModel === "string" ? raw.codexModel.trim() : d.codexModel,
     effort: EFFORTS.includes(raw.effort as AiReviewEffort) ? (raw.effort as AiReviewEffort) : d.effort,
     timeoutMinutes: clampInt(raw.timeoutMinutes, 1, 120, d.timeoutMinutes),
     maxConcurrent: clampInt(raw.maxConcurrent, 1, MAX_CONCURRENT, d.maxConcurrent),

@@ -11,7 +11,7 @@ This is a fast, multi-paned review UI that uses your local github CLI, and the C
 - Worktrees for multitasking.
 - Claude's findings as cards: add the ones you agree with to your review — on their line in the diff where GitHub allows, in the summary otherwise — and submit it from the review pane on the right.
 - Several Claude reviewers at once — "Security", "Performance", your own — each with its own instructions, kept as Markdown files in `~/.easy-review/reviewers`.
-- Each reviewer runs in Claude Code or Codex, on a model of its own: pick it in Settings → Reviewers, from the models each CLI lists, grouped by CLI and cheapest first.
+- Each reviewer runs in Claude Code or Codex, on a model of its own: pick it in Settings → Reviewers, from the models each CLI lists, grouped by CLI and cheapest first. A reviewer left on the default takes the model set for its CLI in Settings → AI review, which also shows which CLIs were found.
 
 ## How to use
 

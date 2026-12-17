@@ -258,7 +258,7 @@ export function ReviewersSettings({
                   />
                   <NumberInput
                     label="Reviews at once"
-                    description="How many of this reviewer's reviews may run together: 1 for a heavy one, to run them one by one. Empty: as many as the total in Claude review allows."
+                    description="How many of this reviewer's reviews may run together: 1 for a heavy one, to run them one by one. Empty: as many as the total in AI review allows."
                     placeholder="No limit of its own"
                     min={1}
                     max={MAX_CONCURRENT}

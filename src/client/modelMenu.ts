@@ -30,8 +30,7 @@ export function modelMenu(
       {
         value: toChoice(provider, ""),
         label: `${providerName(provider)} default`,
-        description:
-          provider === "claude" ? "The model set in Settings → Claude review, or Claude's own" : "Codex's own default",
+        description: `The model set in Settings → AI review, or ${providerName(provider)}'s own`,
         disabled,
       },
       ...(listed?.models ?? []).map((m) => ({

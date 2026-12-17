@@ -18,6 +18,7 @@ import {
   CHECKOUT_MAX_AGE_DAYS,
   DEFAULT_AI_CONFIG,
   activeInstructions,
+  defaultModel,
   isActive,
   isBusy,
   prKey,
@@ -818,8 +819,8 @@ export class ReviewJobs {
   ): Promise<ClaudeRun> {
     const { cwd, prompt, resume, yolo, config, onState, onSpawn } = opts;
     const provider = job.provider ?? "claude";
-    // A Claude reviewer on the default takes the model in Settings, as every review did before reviewers had one.
-    const model = job.modelChoice || (provider === "claude" ? config.model : "");
+    // A reviewer on the default takes its provider's model in Settings, if one is set there.
+    const model = job.modelChoice || defaultModel(provider, config);
     const timeoutMs = config.timeoutMinutes * 60_000;
     if (provider === "codex") {
       return runCodex({
