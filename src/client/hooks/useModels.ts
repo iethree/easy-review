@@ -3,7 +3,7 @@ import type { ModelsResponse } from "../../shared/aiReview.ts";
 import { call } from "./useLocalReviews.ts";
 
 /**
- * The models each CLI offers, cheapest first, for a reviewer's model menu.
+ * The latest models each CLI offers, in its own order, for a reviewer's model menu.
  * Asked for once `enabled`; the server keeps the list for an hour, and
  * `refresh` asks the CLIs again.
  */

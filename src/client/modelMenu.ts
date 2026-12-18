@@ -1,6 +1,6 @@
 /** The model menu on a reviewer, in Settings → Reviewers. */
 
-import { PROVIDERS, providerName, type AiProvider, type ModelsResponse } from "../shared/aiReview.ts";
+import { PROVIDERS, providerName, takesModel, type AiProvider, type ModelsResponse } from "../shared/aiReview.ts";
 
 /** A provider and a model as one menu value: "claude:" (its default), "codex:gpt-6.2-sol". */
 export const toChoice = (provider: AiProvider, model: string) => `${provider}:${model}`;
@@ -14,10 +14,11 @@ export function fromChoice(value: string): { provider: AiProvider; model: string
 type MenuItem = { value: string; label: string; description: string; disabled?: boolean };
 
 /**
- * The model menu: each provider's default, then its models cheapest first,
- * grouped by provider. A provider whose CLI isn't installed is shown, but
- * can't be picked; a model the list doesn't have (written into the file by
- * hand, or gone from the CLI) is kept, so it isn't lost on save.
+ * The model menu: each provider's default, then the latest of its models in
+ * its CLI's order, grouped by provider. A provider whose CLI isn't installed
+ * is shown, but can't be picked; a model the menu doesn't have (an older one,
+ * written into the file by hand, or gone from the CLI) is kept, so it isn't
+ * lost on save, and says what it will run on.
  */
 export function modelMenu(
   models: ModelsResponse | null,
@@ -41,7 +42,15 @@ export function modelMenu(
       })),
     ];
     if (current.provider === provider && current.model && !items.some((i) => i.value === toChoice(provider, current.model))) {
-      items.push({ value: toChoice(provider, current.model), label: current.model, description: "Not in the CLI's list" });
+      const known = listed?.known ?? [];
+      const gone = known.length > 0 && !takesModel(known, current.model);
+      items.push({
+        value: toChoice(provider, current.model),
+        label: current.model,
+        description: gone
+          ? `${providerName(provider)} no longer offers it: reviews run on the default`
+          : "An older model, or one not in the CLI's list",
+      });
     }
     const label = providerName(provider);
     return { group: listed && !listed.available ? `${label} (not installed)` : label, items };

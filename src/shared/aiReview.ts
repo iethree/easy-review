@@ -46,13 +46,15 @@ export interface ModelOption {
   description: string;
 }
 
-/** A provider's models, cheapest first; none when its CLI isn't there. */
+/** A provider's models: the newest of each family, in its CLI's order; none when its CLI isn't there. */
 export interface ProviderModels {
   provider: AiProvider;
   label: string;
   available: boolean;
   error: string | null;
   models: ModelOption[];
+  /** Every model name the CLI takes, older and hidden ones too: a reviewer naming one runs on it. */
+  known: string[];
 }
 
 export interface ModelsResponse {
@@ -145,6 +147,15 @@ export function defaultModel(provider: AiProvider, config: Pick<AiReviewConfig, 
  * goes in argv, so nothing that could pass for a flag or hold a space.
  */
 export const MODEL_ID = /^[A-Za-z0-9][\w.:/@[\]-]{0,127}$/;
+
+/**
+ * Whether `model` is one of the names a CLI takes (ProviderModels.known):
+ * "opus[1m]", claude's context-window suffix on a model it lists, is.
+ */
+export function takesModel(known: readonly string[], model: string): boolean {
+  const wanted = [model, model.replace(/\[[^\]]*\]$/, "")].map((m) => m.toLowerCase());
+  return known.some((k) => wanted.includes(k.toLowerCase()));
+}
 
 /** The most reviews at once, in total or of one reviewer. */
 export const MAX_CONCURRENT = 6;

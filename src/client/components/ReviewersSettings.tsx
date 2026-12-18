@@ -428,7 +428,7 @@ function ModelPicker({
     <Stack gap={4} maw={480}>
       <Select
         label="Model"
-        description="Grouped by CLI, cheapest first. Effort, the time limit and safe or YOLO mode are in Settings, for every reviewer."
+        description="Grouped by CLI: the latest of each model it offers. Effort, the time limit and safe or YOLO mode are in Settings, for every reviewer."
         data={menu}
         value={toChoice(provider, model)}
         onChange={(v) => {

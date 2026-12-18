@@ -6,17 +6,15 @@
 
 import {
   CHECKOUT_MAX_AGE_DAYS,
-  PROVIDERS,
   providerName,
   resumeCommand,
   type AiProvider,
   type CheckoutsResponse,
   type CliStatus,
   type LocalStatus,
-  type ModelsResponse,
 } from "../shared/aiReview.ts";
 import { detectCli, reviewSystemPrompt } from "./claude.ts";
-import { listModels } from "./models.ts";
+import { modelList } from "./models.ts";
 import { ClaudeLogin } from "./claudeLogin.ts";
 import { GitHubError } from "../server/github.ts";
 import { ChatError, type ReviewJobs } from "./jobs.ts";
@@ -58,9 +56,6 @@ async function body(
   return parsed && typeof parsed === "object" ? parsed : {};
 }
 
-/** Models change with a CLI's releases, not by the minute; listing claude's starts a session. */
-const MODELS_MAX_AGE_MS = 60 * 60_000;
-
 export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
   // `claude --version` costs a process spawn; re-check at most once a minute.
   const clis = new Map<AiProvider, { value: CliStatus; at: number }>();
@@ -70,19 +65,6 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
     const value = await detectCli(provider);
     clis.set(provider, { value, at: Date.now() });
     return value;
-  }
-
-  let models: { value: Promise<ModelsResponse>; at: number } | null = null;
-  function modelList(refresh: boolean): Promise<ModelsResponse> {
-    if (refresh || !models || Date.now() - models.at > MODELS_MAX_AGE_MS) {
-      const value = Promise.all(PROVIDERS.map(listModels)).then((providers) => ({ providers }));
-      models = { value, at: Date.now() };
-      // A failure isn't kept: the next ask tries again.
-      value.catch(() => {
-        if (models?.value === value) models = null;
-      });
-    }
-    return models.value;
   }
 
   async function handle(request: Request): Promise<Response> {

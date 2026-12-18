@@ -13,8 +13,9 @@ const MODELS: ModelsResponse = {
         { value: "haiku", label: "Haiku 5.5", description: "Fastest" },
         { value: "opus", label: "Opus 5.5", description: "Complex work" },
       ],
+      known: ["haiku", "opus", "claude-opus-5-5", "claude-opus-4-6"],
     },
-    { provider: "codex", label: "Codex", available: false, error: "Not installed", models: [] },
+    { provider: "codex", label: "Codex", available: false, error: "Not installed", models: [], known: [] },
   ],
 };
 
@@ -43,4 +44,15 @@ test("a model the list doesn't have is kept, so saving doesn't lose it", () => {
     "codex:",
     "codex:gpt-6-luna",
   ]);
+});
+
+test("a model kept off the menu says whether the CLI still takes it", () => {
+  const older = modelMenu(MODELS, { provider: "claude", model: "claude-opus-4-6" })[0]?.items.at(-1);
+  expect(older).toMatchObject({ value: "claude:claude-opus-4-6", description: "An older model, or one not in the CLI's list" });
+  const gone = modelMenu(MODELS, { provider: "claude", model: "claude-opus-4-1" })[0]?.items.at(-1);
+  expect(gone?.description).toBe("Claude no longer offers it: reviews run on the default");
+  // Without a list to check against, it isn't called gone.
+  expect(modelMenu(null, { provider: "claude", model: "claude-opus-4-1" })[0]?.items.at(-1)?.description).toBe(
+    "An older model, or one not in the CLI's list",
+  );
 });
