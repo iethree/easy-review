@@ -10,6 +10,8 @@ import {
   type LocalStatus,
   type RemoveCheckoutsResult,
 } from "../../shared/aiReview.ts";
+import { splitReview, type Finding } from "../../shared/findings.ts";
+import type { ReviewFindings } from "../findingsOnDiff.ts";
 
 export type AiReviewDetail = AiReviewJob & { resumeCommand: string | null };
 
@@ -366,4 +368,46 @@ export function useCheckouts(enabled: boolean) {
   );
 
   return { data, error, removing, remove };
+}
+
+/**
+ * The findings of each finished review, for the diff to show on their lines:
+ * every reviewer's, in the order given. Each review is fetched once, and again
+ * when its summary says it changed; one that can't be read has none.
+ */
+export function useReviewFindings(reviews: readonly AiReviewSummary[]): ReviewFindings[] {
+  const done = useMemo(() => reviews.filter((r) => r.status === "done"), [reviews]);
+  const [loaded, setLoaded] = useState<Map<string, { version: string; findings: Finding[] }>>(() => new Map());
+  const versions = done.map((r) => `${r.id}@${r.updatedAt}`).join(",");
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `versions` stands for `done`, and is the trigger to refetch
+  useEffect(() => {
+    let alive = true;
+    for (const r of done) {
+      if (loaded.get(r.id)?.version === r.updatedAt) continue;
+      call<AiReviewDetail>(`/api/local/reviews/${r.id}`)
+        .then((d) => (d.review ? splitReview(d.review).findings : []))
+        .catch((): Finding[] => [])
+        .then((findings) => {
+          if (alive) setLoaded((prev) => new Map(prev).set(r.id, { version: r.updatedAt, findings }));
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [versions]);
+
+  // Kept the same while nothing in it changes — the list is polled — so the
+  // diff's memoised files don't all render again on every poll.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `versions` stands for `done`
+  return useMemo(
+    () =>
+      done.flatMap((r) => {
+        const findings = loaded.get(r.id)?.findings;
+        return findings && findings.length > 0
+          ? [{ review: { id: r.id, headSha: r.headSha }, reviewerId: r.reviewerId, reviewerName: r.reviewerName, findings }]
+          : [];
+      }),
+    [versions, loaded],
+  );
 }

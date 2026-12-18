@@ -740,6 +740,48 @@ body {
   gap: 7px;
 }
 
+/*
+ * A reviewer's finding under its line (components/DiffFinding.tsx): the
+ * reviewer's, not GitHub's, so tinted and dashed where a thread is plain.
+ */
+.er-diff-finding {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 620px;
+  max-width: 100%;
+  margin: 4px 0 6px 46px;
+  padding: 6px 9px;
+  border: 1px dashed var(--mantine-color-grape-4);
+  border-left: 3px solid var(--mantine-color-grape-6);
+  border-radius: var(--mantine-radius-sm);
+  background: color-mix(in srgb, var(--mantine-color-grape-6) 6%, var(--er-surface));
+  font-family: var(--mantine-font-family);
+  white-space: normal;
+}
+
+.er-diff-finding[data-added="true"] {
+  opacity: 0.75;
+}
+
+.er-diff-finding-head {
+  cursor: pointer;
+  user-select: none;
+}
+
+.er-diff-finding-body {
+  margin-top: 6px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.er-diff-finding-body .er-markdown > :first-child {
+  margin-top: 0;
+}
+
+.er-diff-finding-body .er-markdown > :last-child {
+  margin-bottom: 0;
+}
+
 /* A ```reladraw diagram in a review (components/Diagram.tsx): its own size, up to the column's. */
 .er-diagram {
   margin: 12px 0;
