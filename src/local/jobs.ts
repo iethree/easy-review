@@ -71,7 +71,7 @@ export function summarize(job: AiReviewJob): AiReviewSummary {
   return {
     id, kind: job.kind ?? "pr", baseSha: job.baseSha ?? null, adhoc: job.adhoc ?? false,
     reviewerId, reviewerName, owner, name, number, title, headSha, status, phase,
-    createdAt, startedAt, finishedAt, updatedAt, error, costUsd, turns, chatPhase: chatPhase ?? null,
+    createdAt, startedAt, finishedAt, updatedAt, error, costUsd, tokens: job.tokens ?? null, turns, chatPhase: chatPhase ?? null,
     // Kept when the review is finished; reviews saved before verdicts have none.
     verdict: job.verdict ?? null,
   };
@@ -360,6 +360,7 @@ export class ReviewJobs {
       updatedAt: now,
       error: null,
       costUsd: null,
+      tokens: null,
       turns: null,
       chatPhase: null,
       verdict: null,
@@ -781,6 +782,7 @@ export class ReviewJobs {
           review: r.text,
           verdict: verdictOf(r.text),
           costUsd: r.costUsd,
+          tokens: r.tokens ?? null,
           turns: r.turns ?? job.turns,
           sessionId: result.state.sessionId ?? job.sessionId,
           stderrTail: tail,

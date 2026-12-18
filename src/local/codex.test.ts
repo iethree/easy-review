@@ -3,10 +3,27 @@ import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClaudeProcess } from "./claude.ts";
-import { type CodexState, applyCodexEvent, buildCodexArgs, describeItem, runCodex, unwrapCommand } from "./codex.ts";
+import {
+  type CodexState,
+  applyCodexEvent,
+  buildCodexArgs,
+  codexConfigModel,
+  describeItem,
+  parseUsage,
+  runCodex,
+  unwrapCommand,
+} from "./codex.ts";
 import { EMPTY_STREAM } from "./claude.ts";
 
 const CWD = "/wt";
+/** A `turn.completed` event's usage, as codex-cli 0.178.0 gives it. */
+const USAGE = {
+  input_tokens: 22936,
+  cached_input_tokens: 20890,
+  cache_write_input_tokens: 0,
+  output_tokens: 43,
+  reasoning_output_tokens: 0,
+};
 const SAFE = { model: "", effort: "" as const, yolo: false, kind: "pr" as const };
 
 test("safe mode: a read-only sandbox, none of your Codex config, nobody to approve anything", () => {
@@ -54,7 +71,7 @@ test("commands are shown without the shell they ran in", () => {
   expect(describeItem({ type: "reasoning", text: "…" }, CWD)).toBeNull();
 });
 
-const START: CodexState = { ...EMPTY_STREAM, message: null, error: null };
+const START: CodexState = { ...EMPTY_STREAM, message: null, error: null, turns: 0, tokens: null };
 const fold = (events: unknown[]) => events.reduce<CodexState>((s, e) => applyCodexEvent(s, e, CWD), START);
 
 test("a turn's last message is its answer, and its session is the thread", () => {
@@ -65,11 +82,48 @@ test("a turn's last message is its answer, and its session is the thread", () =>
     { type: "item.completed", item: { type: "command_execution", command: "/bin/zsh -lc 'git log -3'" } },
     { type: "item.completed", item: { type: "agent_message", text: "Looking…" } },
     { type: "item.completed", item: { type: "agent_message", text: "The review." } },
-    { type: "turn.completed", usage: {} },
+    { type: "turn.completed", usage: USAGE },
   ]);
   expect(state.sessionId).toBe("t1");
   expect(state.activity).toEqual(["Ran `git log -3`"]);
-  expect(state.result).toMatchObject({ ok: true, text: "The review.", costUsd: null });
+  expect(state.result).toMatchObject({
+    ok: true,
+    text: "The review.",
+    costUsd: null,
+    turns: 1,
+    tokens: { inputTokens: 22936, cachedInputTokens: 20890, outputTokens: 43 },
+  });
+});
+
+test("a turn's usage is read as codex-cli 0.178 reports it; none, or an empty one, is no usage", () => {
+  expect(parseUsage(USAGE)).toEqual({ inputTokens: 22936, cachedInputTokens: 20890, outputTokens: 43 });
+  expect(parseUsage({ input_tokens: 10, output_tokens: 2 })).toEqual({ inputTokens: 10, cachedInputTokens: 0, outputTokens: 2 });
+  expect(parseUsage({})).toBeNull();
+  expect(parseUsage(undefined)).toBeNull();
+});
+
+test("turns are counted, and tokens added up, across the run's turns", () => {
+  const state = fold([
+    { type: "thread.started", thread_id: "t1" },
+    { type: "turn.started" },
+    { type: "item.completed", item: { type: "agent_message", text: "The review." } },
+    { type: "turn.completed", usage: USAGE },
+    { type: "turn.started" },
+    { type: "item.completed", item: { type: "agent_message", text: "The review, again." } },
+    { type: "turn.completed", usage: { input_tokens: 1000, cached_input_tokens: 500, output_tokens: 7 } },
+    { type: "turn.started" },
+    { type: "item.completed", item: { type: "agent_message", text: "Once more." } },
+    { type: "turn.completed", usage: {} },
+  ]);
+  expect(state.turns).toBe(3);
+  expect(state.result).toMatchObject({
+    ok: true,
+    text: "Once more.",
+    turns: 3,
+    tokens: { inputTokens: 23936, cachedInputTokens: 21390, outputTokens: 50 },
+    // Timed by runCodex, not by an event.
+    durationMs: null,
+  });
 });
 
 test("a failed turn is an error, with Codex's reason", () => {
@@ -79,7 +133,22 @@ test("a failed turn is an error, with Codex's reason", () => {
     { type: "error", message: "The model is not supported." },
     { type: "turn.failed", error: { message: "The model is not supported." } },
   ]);
-  expect(state.result).toMatchObject({ ok: false, text: "The model is not supported." });
+  expect(state.result).toMatchObject({ ok: false, text: "The model is not supported.", turns: 1, tokens: null });
+});
+
+test("the model in Codex's config.toml, if one is set", async () => {
+  const home = await mkdtemp(join(tmpdir(), "er-codex-home-"));
+  try {
+    expect(await codexConfigModel(home)).toBeNull();
+    await Bun.write(join(home, "config.toml"), 'approval_policy = "never"\n');
+    expect(await codexConfigModel(home)).toBeNull();
+    await Bun.write(join(home, "config.toml"), 'model = "gpt-6.2-sol"\n\n[profiles.fast]\nmodel = "gpt-6-luna"\n');
+    expect(await codexConfigModel(home)).toBe("gpt-6.2-sol");
+    await Bun.write(join(home, "config.toml"), "model = [unclosed");
+    expect(await codexConfigModel(home)).toBeNull();
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 /* -------------------------------------------------------------------------- */
@@ -108,7 +177,10 @@ if (prompt.includes("FAIL")) {
   print({ type: "turn.failed", error: { message: "It broke." } });
 } else {
   print({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ resumed, thread, prompt }) } });
-  print({ type: "turn.completed", usage: {} });
+  print({
+    type: "turn.completed",
+    usage: { input_tokens: 1200, cached_input_tokens: 1000, cache_write_input_tokens: 0, output_tokens: 30, reasoning_output_tokens: 10 },
+  });
 }
 `;
 
@@ -126,8 +198,8 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function run(prompt: string, onSpawn: (proc: ClaudeProcess) => void = () => {}, timeoutMs = 10_000) {
-  return runCodex({ cwd: dir, prompt, settings: SAFE, timeoutMs, onState: () => {}, onSpawn });
+function run(prompt: string, onSpawn: (proc: ClaudeProcess) => void = () => {}, timeoutMs = 10_000, settings = SAFE) {
+  return runCodex({ cwd: dir, prompt, settings, timeoutMs, onState: () => {}, onSpawn });
 }
 
 test("a review is one turn, and its answer is the review", async () => {
@@ -136,6 +208,32 @@ test("a review is one turn, and its answer is the review", async () => {
   expect(result.state.sessionId).toBe("thread-1");
   expect(result.state.delivered).toBe(1);
   expect(JSON.parse(result.state.result?.text ?? "{}")).toEqual({ resumed: false, thread: "thread-1", prompt: "Review it." });
+  expect(result.state.result).toMatchObject({
+    costUsd: null,
+    turns: 1,
+    tokens: { inputTokens: 1200, cachedInputTokens: 1000, outputTokens: 30 },
+  });
+  // The fake's turn takes 200ms.
+  expect(result.state.result?.durationMs).toBeGreaterThanOrEqual(150);
+  expect(result.state.model).toBeNull();
+});
+
+test("the model is the one asked for; on the default, YOLO's is your config's, and safe mode's goes unnamed", async () => {
+  const savedHome = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = join(dir, "codex-home");
+  await Bun.write(join(dir, "codex-home", "config.toml"), 'model = "gpt-6-luna"\n');
+  try {
+    expect((await run("Review it.", undefined, undefined, { ...SAFE, model: "gpt-6.2-sol" })).state.model).toBe("gpt-6.2-sol");
+    expect((await run("Review it.", undefined, undefined, { ...SAFE, model: "gpt-6.2-sol", yolo: true })).state.model).toBe(
+      "gpt-6.2-sol",
+    );
+    // Safe mode runs with --ignore-user-config, so the config's model isn't the one it used.
+    expect((await run("Review it.")).state.model).toBeNull();
+    expect((await run("Review it.", undefined, undefined, { ...SAFE, yolo: true })).state.model).toBe("gpt-6-luna");
+  } finally {
+    if (savedHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = savedHome;
+  }
 });
 
 test("questions sent while it works are asked together in a turn of their own, in the same session", async () => {
@@ -152,6 +250,11 @@ test("questions sent while it works are asked together in a turn of their own, i
     resumed: true,
     thread: "thread-1",
     prompt: "Does this break embedding?\n\nWill it slow down CI?",
+  });
+  // Two turns, the review's and the questions', and the tokens of both.
+  expect(result.state.result).toMatchObject({
+    turns: 2,
+    tokens: { inputTokens: 2400, cachedInputTokens: 2000, outputTokens: 60 },
   });
   expect(proc?.send("Too late?")).toBe(false);
 });

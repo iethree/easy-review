@@ -25,7 +25,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
-import { describeTarget, isActive, needsClaudeSignIn, type AiReviewSummary } from "../../shared/aiReview.ts";
+import { describeTarget, formatTokens, isActive, needsClaudeSignIn, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
 import { useReviewDetail } from "../hooks/useLocalReviews.ts";
 import { relativeTime } from "../time.ts";
@@ -293,8 +293,9 @@ export function AiReviewPanel({ pr, job, onStart, onCancel, onRemove, onFindingA
             {detail.model && ` · ${detail.model}`}
             {running
               ? ` · ${activity.length} step${activity.length === 1 ? "" : "s"} so far`
-              : job.turns !== null && ` · ${job.turns} turns`}
+              : job.turns !== null && ` · ${job.turns} turn${job.turns === 1 ? "" : "s"}`}
             {job.costUsd !== null && ` · $${job.costUsd.toFixed(2)}`}
+            {job.tokens && ` · ${formatTokens(job.tokens)}`}
             {!running && job.startedAt && job.finishedAt && ` · took ${duration(job.startedAt, job.finishedAt)}`}
             {detail.clonePath && ` · clone ${detail.clonePath} (${detail.cloneSource})`}
             {detail.worktreePath ? (

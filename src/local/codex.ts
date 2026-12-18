@@ -19,8 +19,9 @@
  * (the review is told to write itself again with the answer in it).
  */
 
-import { relative } from "node:path";
-import type { AiReviewEffort, ReviewKind } from "../shared/aiReview.ts";
+import { homedir } from "node:os";
+import { join, relative } from "node:path";
+import type { AiReviewEffort, ReviewKind, TokenUsage } from "../shared/aiReview.ts";
 import { type ClaudeProcess, type ClaudeRun, EMPTY_STREAM, type StreamState, chatSystemPrompt, reviewSystemPrompt } from "./claude.ts";
 import { childEnv } from "./env.ts";
 
@@ -66,11 +67,49 @@ export function buildCodexArgs(prompt: string, s: CodexSettings, resume?: string
   ];
 }
 
-/** Codex's state: Claude's, plus the turn in progress. */
+/** Codex's state: Claude's, plus the turn in progress and what the run has used so far. */
 export interface CodexState extends StreamState {
   /** The turn's latest message, its answer when the turn ends. */
   message: string | null;
   error: string | null;
+  /** Turns started in this run: the review's, and one for each batch of questions sent while it ran. */
+  turns: number;
+  /** Tokens, added up over the run's turns; null until a turn reports any. */
+  tokens: TokenUsage | null;
+}
+
+/** A turn's `usage`: `{ input_tokens, cached_input_tokens, output_tokens, … }`. Null when it has no counts. */
+export function parseUsage(raw: unknown): TokenUsage | null {
+  if (!raw || typeof raw !== "object") return null;
+  const u = raw as Record<string, unknown>;
+  const fields = [u.input_tokens, u.cached_input_tokens, u.output_tokens];
+  if (!fields.some((v) => typeof v === "number")) return null;
+  const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  return { inputTokens: count(u.input_tokens), cachedInputTokens: count(u.cached_input_tokens), outputTokens: count(u.output_tokens) };
+}
+
+function addUsage(total: TokenUsage | null, turn: TokenUsage | null): TokenUsage | null {
+  if (!turn) return total;
+  if (!total) return turn;
+  return {
+    inputTokens: total.inputTokens + turn.inputTokens,
+    cachedInputTokens: total.cachedInputTokens + turn.cachedInputTokens,
+    outputTokens: total.outputTokens + turn.outputTokens,
+  };
+}
+
+/**
+ * The `model` in Codex's config.toml ($CODEX_HOME, else ~/.codex), the model
+ * a run on the CLI's default uses when it reads that config; null when none
+ * is set or the file can't be read. `codex exec --json` doesn't name its model.
+ */
+export async function codexConfigModel(home = process.env.CODEX_HOME || join(homedir(), ".codex")): Promise<string | null> {
+  try {
+    const config = Bun.TOML.parse(await Bun.file(join(home, "config.toml")).text()) as { model?: unknown };
+    return typeof config.model === "string" && config.model.trim() ? config.model.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 function shortPath(path: unknown, cwd: string): string {
@@ -119,7 +158,7 @@ export function applyCodexEvent(state: CodexState, event: unknown, cwd: string):
     case "thread.started":
       return { ...state, sessionId: typeof e.thread_id === "string" ? e.thread_id : state.sessionId };
     case "turn.started":
-      return { ...state, result: null, message: null, error: null };
+      return { ...state, result: null, message: null, error: null, turns: state.turns + 1 };
     case "item.started":
     case "item.completed": {
       if (e.type === "item.completed" && item.type === "agent_message" && typeof item.text === "string") {
@@ -133,16 +172,30 @@ export function applyCodexEvent(state: CodexState, event: unknown, cwd: string):
     }
     case "error":
       return { ...state, error: typeof e.message === "string" ? e.message : state.error };
-    case "turn.completed":
+    // No dollar cost: Codex doesn't give one, and a price table would only be a guess. The run's
+    // duration is timed by runCodex, across its turns.
+    case "turn.completed": {
+      const tokens = addUsage(state.tokens, parseUsage(e.usage));
       return {
         ...state,
-        result: { ok: state.message !== null, text: state.message ?? "", costUsd: null, turns: null, durationMs: null },
+        tokens,
+        result: { ok: state.message !== null, text: state.message ?? "", costUsd: null, tokens, turns: state.turns, durationMs: null },
       };
+    }
     case "turn.failed": {
       const error = (e.error as { message?: unknown } | undefined)?.message;
+      const tokens = addUsage(state.tokens, parseUsage(e.usage));
       return {
         ...state,
-        result: { ok: false, text: typeof error === "string" ? error : (state.error ?? ""), costUsd: null, turns: null, durationMs: null },
+        tokens,
+        result: {
+          ok: false,
+          text: typeof error === "string" ? error : (state.error ?? ""),
+          costUsd: null,
+          tokens,
+          turns: state.turns,
+          durationMs: null,
+        },
       };
     }
     default:
@@ -193,13 +246,18 @@ export async function runCodex(opts: {
     stop();
   }, opts.timeoutMs);
 
+  const started = Date.now();
   let state: CodexState = {
     ...EMPTY_STREAM,
     sessionId: opts.session ?? null,
-    model: opts.settings.model || null,
+    // Codex's events don't name the model, so it's the one asked for; on the default, YOLO's reads
+    // your config's. Safe mode's doesn't (--ignore-user-config), so its default goes unnamed.
+    model: opts.settings.model || (opts.settings.yolo ? await codexConfigModel(env.CODEX_HOME || undefined) : null),
     delivered: 1,
     message: null,
     error: null,
+    turns: 0,
+    tokens: null,
   };
   let prompt = opts.prompt;
   let stderr = "";
@@ -253,5 +311,6 @@ export async function runCodex(opts: {
     open = false;
     clearTimeout(timer);
   }
+  if (state.result) state = { ...state, result: { ...state.result, durationMs: Date.now() - started } };
   return { exitCode, timedOut, stderr, state };
 }

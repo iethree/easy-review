@@ -167,6 +167,26 @@ export const MAX_CONCURRENT = 6;
  */
 export type ReviewKind = "pr" | "diff" | "repo";
 
+/** Tokens used, added up over a run's turns. `inputTokens` includes the cached ones. */
+export interface TokenUsage {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+}
+
+/** 950 → "950", 22936 → "22.9k", 1234567 → "1.2M". */
+export function formatTokenCount(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 999_950) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** "22.9k tokens in (20.9k cached), 43 out". */
+export function formatTokens(t: TokenUsage): string {
+  const cached = t.cachedInputTokens ? ` (${formatTokenCount(t.cachedInputTokens)} cached)` : "";
+  return `${formatTokenCount(t.inputTokens)} tokens in${cached}, ${formatTokenCount(t.outputTokens)} out`;
+}
+
 export interface AiReviewSummary {
   id: string;
   /** Reviews from before there were kinds are of pull requests. */
@@ -196,6 +216,8 @@ export interface AiReviewSummary {
   updatedAt: string;
   error: string | null;
   costUsd: number | null;
+  /** Tokens the run used, for a CLI that reports them and no cost (Codex). Absent on older reviews. */
+  tokens?: TokenUsage | null;
   turns: number | null;
   /** What Claude is doing to answer a question about the review; null when it isn't. */
   chatPhase: string | null;
