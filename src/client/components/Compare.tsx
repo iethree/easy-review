@@ -1,7 +1,10 @@
 import { Group, SegmentedControl, Slider, Text } from "@mantine/core";
 import { useRef, useState } from "react";
+import { usePersistentState } from "../hooks/usePersistentState.ts";
+import { KEYS, oneOf } from "../persisted.ts";
 
 type Mode = "wipe" | "fade" | "side";
+const parseMode = oneOf<Mode>("wipe", "fade", "side");
 
 /**
  * A before and an after of the same screen. Wipe: the before covers the
@@ -9,7 +12,8 @@ type Mode = "wipe" | "fade" | "side";
  * before. Side by side: both, next to each other.
  */
 export function Compare({ before, after }: { before: string; after: string }) {
-  const [mode, setMode] = useState<Mode>("wipe");
+  // Whichever way you compare sticks, for every screen and every launch.
+  const [mode, setMode] = usePersistentState<Mode>(KEYS.compareMode, "wipe", parseMode);
   // Wipe: where the line is. Fade: how much of the after shows. Both 0–100.
   const [at, setAt] = useState(50);
   const frame = useRef<HTMLDivElement>(null);
