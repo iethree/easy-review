@@ -7,7 +7,7 @@ import type { PullRequest } from "../../shared/types.ts";
 import { Markdown } from "./Markdown.tsx";
 import { AddButton, AskButton } from "./ProseReview.tsx";
 
-const SEVERITY: Record<FindingSeverity, { color: string; label: string }> = {
+export const SEVERITY: Record<FindingSeverity, { color: string; label: string }> = {
   blocking: { color: "red", label: "Blocking" },
   suggestion: { color: "indigo", label: "Suggestion" },
   question: { color: "yellow", label: "Question" },

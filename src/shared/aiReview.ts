@@ -46,13 +46,15 @@ export interface ModelOption {
   description: string;
 }
 
-/** A provider's models, cheapest first; none when its CLI isn't there. */
+/** A provider's models: the newest of each family, in its CLI's order; none when its CLI isn't there. */
 export interface ProviderModels {
   provider: AiProvider;
   label: string;
   available: boolean;
   error: string | null;
   models: ModelOption[];
+  /** Every model name the CLI takes, older and hidden ones too: a reviewer naming one runs on it. */
+  known: string[];
 }
 
 export interface ModelsResponse {
@@ -146,6 +148,15 @@ export function defaultModel(provider: AiProvider, config: Pick<AiReviewConfig, 
  */
 export const MODEL_ID = /^[A-Za-z0-9][\w.:/@[\]-]{0,127}$/;
 
+/**
+ * Whether `model` is one of the names a CLI takes (ProviderModels.known):
+ * "opus[1m]", claude's context-window suffix on a model it lists, is.
+ */
+export function takesModel(known: readonly string[], model: string): boolean {
+  const wanted = [model, model.replace(/\[[^\]]*\]$/, "")].map((m) => m.toLowerCase());
+  return known.some((k) => wanted.includes(k.toLowerCase()));
+}
+
 /** The most reviews at once, in total or of one reviewer. */
 export const MAX_CONCURRENT = 6;
 
@@ -155,6 +166,26 @@ export const MAX_CONCURRENT = 6;
  * commits ("diff"); or a whole repository at one commit ("repo").
  */
 export type ReviewKind = "pr" | "diff" | "repo";
+
+/** Tokens used, added up over a run's turns. `inputTokens` includes the cached ones. */
+export interface TokenUsage {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+}
+
+/** 950 → "950", 22936 → "22.9k", 1234567 → "1.2M". */
+export function formatTokenCount(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 999_950) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** "22.9k tokens in (20.9k cached), 43 out". */
+export function formatTokens(t: TokenUsage): string {
+  const cached = t.cachedInputTokens ? ` (${formatTokenCount(t.cachedInputTokens)} cached)` : "";
+  return `${formatTokenCount(t.inputTokens)} tokens in${cached}, ${formatTokenCount(t.outputTokens)} out`;
+}
 
 export interface AiReviewSummary {
   id: string;
@@ -185,6 +216,8 @@ export interface AiReviewSummary {
   updatedAt: string;
   error: string | null;
   costUsd: number | null;
+  /** Tokens the run used, for a CLI that reports them and no cost (Codex). Absent on older reviews. */
+  tokens?: TokenUsage | null;
   turns: number | null;
   /** What Claude is doing to answer a question about the review; null when it isn't. */
   chatPhase: string | null;

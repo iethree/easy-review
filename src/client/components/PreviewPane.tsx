@@ -28,6 +28,8 @@ import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { useDiff } from "../hooks/diffStore.ts";
 import type { FileSource } from "../hooks/fileStore.ts";
 import { useConversation } from "../hooks/useConversation.ts";
+import { useReviewFindings } from "../hooks/useLocalReviews.ts";
+import { findingsOnLines, type InlineFinding } from "../findingsOnDiff.ts";
 import { type DraftComment, useDrafts } from "../drafts.ts";
 import { isReviewed, PR_STATE, VERDICT } from "../reviewMeta.ts";
 import { relativeTime } from "../time.ts";
@@ -79,6 +81,7 @@ export type { PreviewTab };
 const NO_THREADS: DiffThreadItem[] = [];
 const NO_DRAFTS: DraftComment[] = [];
 const NO_REVIEWS: AiReviewSummary[] = [];
+const NO_FINDINGS = new Map<string, InlineFinding[]>();
 
 /** Local Claude reviews; `available` is false when the claude CLI isn't installed. */
 export interface AiControls {
@@ -145,6 +148,8 @@ export function PreviewPane(props: Props) {
   const stale = deferred !== null && deferred.id !== pr.id;
   const { ai } = props;
   const reviews = (ai.available && ai.reviewsByPr.get(rowKey(pr))) || NO_REVIEWS;
+  // The diff is of the deferred pull request: its reviewers' findings go on it.
+  const deferredReviews = (deferred && ai.available && ai.reviewsByPr.get(rowKey(deferred))) || NO_REVIEWS;
   const resolved = resolveTab(props.tab, reviews);
   const { review } = resolved;
   // A whole repository has no diff: its description stands in.
@@ -239,7 +244,7 @@ export function PreviewPane(props: Props) {
                   />
                 ) : deferred.target ? (
                   tab === "diff" && deferred.target.baseSha ? (
-                    <TargetDiff pr={deferred} />
+                    <TargetDiff pr={deferred} reviews={deferredReviews} />
                   ) : (
                     <Markdown>{deferred.body}</Markdown>
                   )
@@ -251,7 +256,7 @@ export function PreviewPane(props: Props) {
                     onOpenReview={(job) => props.onTabChange(reviewTab(job.reviewerId))}
                   />
                 ) : (
-                  <Body pr={deferred} />
+                  <Body pr={deferred} reviews={deferredReviews} />
                 )}
               </ErrorBoundary>
             </Box>
@@ -441,10 +446,29 @@ function Header({
   );
 }
 
+/**
+ * Every reviewer's findings, on the lines of the diff they're about. All of
+ * them: each is labelled with its reviewer, and reviews of an older commit
+ * than the one shown are left off (findingsOnLines).
+ */
+function useDiffFindings(
+  pr: PullRequest,
+  reviews: readonly AiReviewSummary[],
+  entry: ReturnType<typeof useDiff>,
+): Map<string, InlineFinding[]> {
+  const reviewFindings = useReviewFindings(reviews);
+  const diff = entry?.status === "ready" ? entry.data.diff : null;
+  return useMemo(
+    () => (diff && reviewFindings.length > 0 ? findingsOnLines(reviewFindings, diff, pr.headSha) : NO_FINDINGS),
+    [diff, reviewFindings, pr.headSha],
+  );
+}
+
 /** A diff's changes, to read beside its reviews: no conversation, and nothing to comment with. */
-function TargetDiff({ pr }: { pr: PullRequest }) {
+function TargetDiff({ pr, reviews }: { pr: PullRequest; reviews: readonly AiReviewSummary[] }) {
   const entry = useDiff(pr);
   const source = useFileSource(pr);
+  const findings = useDiffFindings(pr, reviews, entry);
   if (!entry || entry.status === "loading") return <LoadingScene messages={DIFF_MESSAGES} />;
   if (entry.status === "error") {
     return (
@@ -471,6 +495,7 @@ function TargetDiff({ pr }: { pr: PullRequest }) {
       threads={NO_THREADS}
       drafts={NO_DRAFTS}
       source={source}
+      findings={findings}
     />
   );
 }
@@ -481,9 +506,10 @@ function useFileSource(pr: PullRequest): FileSource | null {
   return useMemo(() => (owner && name && /^[0-9a-f]{40}$/.test(sha) ? { owner, name, sha } : null), [owner, name, sha]);
 }
 
-function Body({ pr }: { pr: PullRequest }) {
+function Body({ pr, reviews }: { pr: PullRequest; reviews: readonly AiReviewSummary[] }) {
   const entry = useDiff(pr);
   const source = useFileSource(pr);
+  const findings = useDiffFindings(pr, reviews, entry);
   const drafts = useDrafts(pr.id);
   // Nothing to submit comments with on a pull request that's merged or closed.
   const canComment = !isReviewed(pr) || pr.state === "OPEN";
@@ -526,6 +552,7 @@ function Body({ pr }: { pr: PullRequest }) {
       threads={threads}
       drafts={drafts}
       source={source}
+      findings={findings}
     />
   );
 }

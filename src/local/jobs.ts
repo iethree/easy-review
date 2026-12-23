@@ -37,6 +37,7 @@ import {
 import { GitHubClient } from "../server/github.ts";
 import { verdictOf } from "../shared/findings.ts";
 import { diskUsage, isStale, scanCheckouts } from "./checkouts.ts";
+import { knownModels, runnableModel } from "./models.ts";
 import {
   buildArgs,
   buildPrompt,
@@ -70,7 +71,7 @@ export function summarize(job: AiReviewJob): AiReviewSummary {
   return {
     id, kind: job.kind ?? "pr", baseSha: job.baseSha ?? null, adhoc: job.adhoc ?? false,
     reviewerId, reviewerName, owner, name, number, title, headSha, status, phase,
-    createdAt, startedAt, finishedAt, updatedAt, error, costUsd, turns, chatPhase: chatPhase ?? null,
+    createdAt, startedAt, finishedAt, updatedAt, error, costUsd, tokens: job.tokens ?? null, turns, chatPhase: chatPhase ?? null,
     // Kept when the review is finished; reviews saved before verdicts have none.
     verdict: job.verdict ?? null,
   };
@@ -359,6 +360,7 @@ export class ReviewJobs {
       updatedAt: now,
       error: null,
       costUsd: null,
+      tokens: null,
       turns: null,
       chatPhase: null,
       verdict: null,
@@ -732,6 +734,8 @@ export class ReviewJobs {
         config,
         onSpawn: (proc) => {
           onSpawn(proc);
+          // Cancelled while its model was being checked, before there was a process to stop.
+          if (this.cancelled.has(job.id)) proc.kill();
           // Asked while it was starting: too late for the prompt, too early to have been sent.
           for (const q of job.questions?.slice(early) ?? []) proc.send(questionMessage(q.text));
           this.inputs.set(job.id, proc.send);
@@ -778,6 +782,7 @@ export class ReviewJobs {
           review: r.text,
           verdict: verdictOf(r.text),
           costUsd: r.costUsd,
+          tokens: r.tokens ?? null,
           turns: r.turns ?? job.turns,
           sessionId: result.state.sessionId ?? job.sessionId,
           stderrTail: tail,
@@ -805,7 +810,7 @@ export class ReviewJobs {
    * With `resume`, asks `prompt` in that session: a question in the chat.
    * Without, starts the review, which takes questions while it runs.
    */
-  private runAgent(
+  private async runAgent(
     job: AiReviewJob,
     opts: {
       cwd: string;
@@ -819,8 +824,12 @@ export class ReviewJobs {
   ): Promise<ClaudeRun> {
     const { cwd, prompt, resume, yolo, config, onState, onSpawn } = opts;
     const provider = job.provider ?? "claude";
-    // A reviewer on the default takes its provider's model in Settings, if one is set there.
-    const model = job.modelChoice || defaultModel(provider, config);
+    // A reviewer on the default takes its provider's model in Settings, if one is set there. One the
+    // CLI no longer lists falls back to Settings', and then to the CLI's own: a reviewer saved with
+    // a model that's since been retired still runs.
+    const wanted = job.modelChoice ?? "";
+    const fallback = defaultModel(provider, config);
+    const model = wanted || fallback ? runnableModel(wanted, fallback, await knownModels(provider)) : "";
     const timeoutMs = config.timeoutMinutes * 60_000;
     if (provider === "codex") {
       return runCodex({

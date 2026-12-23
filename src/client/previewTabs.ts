@@ -36,3 +36,10 @@ export function resolveTab(
 export function tabOrder(reviews: readonly AiReviewSummary[]): PreviewTab[] {
   return ["description", "diff", ...reviews.map((r) => reviewTab(r.reviewerId))];
 }
+
+/** A tab read back from storage, or undefined if it isn't one. */
+export function parsePreviewTab(raw: unknown): PreviewTab | undefined {
+  if (raw === "description" || raw === "diff") return raw;
+  if (typeof raw === "string" && raw.startsWith("review:")) return raw as PreviewTab;
+  return undefined;
+}

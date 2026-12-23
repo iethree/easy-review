@@ -29,7 +29,6 @@ import {
   defaultModel,
   PROVIDERS,
   providerName,
-  type AiProvider,
   type AiReviewConfig,
   type AiReviewEffort,
   type LocalStatus,
@@ -40,8 +39,6 @@ import { useModels } from "../hooks/useModels.ts";
 import { PRODUCT, providerLine } from "../providerStatus.ts";
 
 const SAVE_LABEL = { idle: "", saving: "Saving…", saved: "Saved", error: "Couldn't save" } as const;
-
-const MODEL_EXAMPLE: Record<AiProvider, string> = { claude: "an alias like opus or sonnet", codex: "one from its model list" };
 
 /**
  * Settings for every review, whichever CLI runs it: Claude Code or Codex.
@@ -153,7 +150,7 @@ export function ReviewSettings({
               size="xs"
               label={`${providerName(provider)} model`}
               placeholder={`${providerName(provider)}'s default`}
-              description={`For ${providerName(provider)} reviewers left on the default: ${MODEL_EXAMPLE[provider]}, or a full model id. Empty uses the CLI's own default.`}
+              description={`For ${providerName(provider)} reviewers left on the default: one from its list, or any name the CLI takes. Empty, or one it no longer takes, uses the CLI's own default.`}
               data={(listed?.models ?? []).map((m) => m.value)}
               value={defaultModel(provider, config)}
               onChange={(v) => set(provider === "codex" ? { codexModel: v } : { model: v })}

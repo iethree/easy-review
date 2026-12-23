@@ -53,16 +53,29 @@ import { useReviewers } from "./hooks/useReviewers.ts";
 import { useReviews } from "./hooks/useReviews.ts";
 import { useSettings } from "./hooks/useSettings.ts";
 import { useHidden } from "./hooks/useHidden.ts";
+import { usePersistentState } from "./hooks/usePersistentState.ts";
 import { invalidateConversation } from "./hooks/useConversation.ts";
 import { isHidden, neighbourAfterRemoving, splitHidden } from "./hidden.ts";
 import { actionForKey, type Pane } from "./keymap.ts";
-import { resolveTab, reviewTab, tabOrder } from "./previewTabs.ts";
+import { anyString, KEYS, oneOf } from "./persisted.ts";
+import { parsePreviewTab, resolveTab, reviewTab, tabOrder } from "./previewTabs.ts";
 import { isReviewed } from "./reviewMeta.ts";
 import { rowKey, rowName, targetRows } from "./reviewRows.ts";
 import { clearReRequested, EVENT_COLOR, locksReview, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
 
 type Tab = "queue" | "reviewed" | "hidden" | "mine";
 type VerdictFilter = ReviewVerdict | "all";
+
+const parseTab = oneOf<Tab>("queue", "reviewed", "hidden", "mine");
+const parseSort = oneOf<SortKey>("quickest", "newest", "oldest");
+const parseVerdict = oneOf<VerdictFilter>(
+  "all",
+  "APPROVED",
+  "CHANGES_REQUESTED",
+  "COMMENTED",
+  "DISMISSED",
+  "PENDING",
+);
 
 /** Sort key that puts the quickest wins first. */
 function reviewCost(pr: PullRequest): number {
@@ -100,7 +113,9 @@ function filterAndSort(
 }
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("queue");
+  // The list, its filter and sort, and the tab over a pull request are kept
+  // between launches; the selection and the open panes start afresh.
+  const [tab, setTab] = usePersistentState<Tab>(KEYS.tab, "queue", parseTab);
   const { settings, update, reset } = useSettings();
   const { data, kept, loading, error, refresh } = useReviews(settings);
   // The history hook only fetches once its tab has been opened.
@@ -110,11 +125,11 @@ export function App() {
   const narrow = useMediaQuery("(max-width: 900px)");
   const { hidden, setHiddenFor, unhideAskedAgain } = useHidden();
 
-  const [query, setQuery] = useState("");
-  const [mineQuery, setMineQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("quickest");
-  const [historyQuery, setHistoryQuery] = useState("");
-  const [verdict, setVerdict] = useState<VerdictFilter>("all");
+  const [query, setQuery] = usePersistentState(KEYS.query, "", anyString);
+  const [mineQuery, setMineQuery] = usePersistentState(KEYS.mineQuery, "", anyString);
+  const [sort, setSort] = usePersistentState<SortKey>(KEYS.sort, "quickest", parseSort);
+  const [historyQuery, setHistoryQuery] = usePersistentState(KEYS.historyQuery, "", anyString);
+  const [verdict, setVerdict] = usePersistentState<VerdictFilter>(KEYS.verdict, "all", parseVerdict);
 
   // Selection is tracked by id, per tab, so filtering or re-sorting never
   // swaps out the pull request you are reading.
@@ -126,7 +141,7 @@ export function App() {
   /** Focus mode: the list is hidden and the preview takes the full width. */
   const [expanded, setExpanded] = useState(false);
   // Description first, as on GitHub; whichever tab you pick sticks as you move.
-  const [previewTab, setPreviewTab] = useState<PreviewTab>("description");
+  const [previewTab, setPreviewTab] = usePersistentState<PreviewTab>(KEYS.previewTab, "description", parsePreviewTab);
   // Which pull request each box is open for. "Open" is derived from the
   // selection below, so moving to another PR closes them.
   const [changesFor, setChangesFor] = useState<string | null>(null);
@@ -398,7 +413,7 @@ export function App() {
       select(pr);
       setPreviewTab(reviewTab(reviewerId));
     },
-    [select],
+    [select, setPreviewTab],
   );
 
   // Clicking a macOS notification opens the review it was about — once the
@@ -616,7 +631,7 @@ export function App() {
         if (tab === "hidden") setTab("queue");
       }
     },
-    [tab],
+    [tab, setHistoryQuery, setMineQuery, setQuery, setTab],
   );
 
   /** Refresh whatever list is showing. Archive is made from the queue. */
@@ -850,6 +865,8 @@ export function App() {
     askApprove,
     toggleHidden,
     openSettings,
+    setPreviewTab,
+    setTab,
   ]);
 
   // The desktop app's menus: the same actions as ",", Shift+R and "?".

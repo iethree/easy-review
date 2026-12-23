@@ -17,6 +17,7 @@ import type {
   ParsedDiff,
   PullRequest,
 } from "../../shared/types.ts";
+import { addFinding, useAdded } from "../assembly.ts";
 import { anchorForLine, anchorThreads, threadKey } from "../comments.ts";
 import { addDraft, draftsOnLines, type DraftComment } from "../drafts.ts";
 import {
@@ -32,6 +33,8 @@ import {
 } from "../expand.ts";
 import { highlightLines, languageForPath, tokenizeFile, type Token } from "../highlight.ts";
 import { type FileEntry, type FileSource, requestFile, useFile } from "../hooks/fileStore.ts";
+import type { InlineFinding } from "../findingsOnDiff.ts";
+import { DiffFinding } from "./DiffFinding.tsx";
 import { DiffThread, type DiffThreadItem } from "./DiffThread.tsx";
 import { fileTree } from "../fileTree.ts";
 import { DraftCard, LineCommentForm } from "./DraftComments.tsx";
@@ -68,6 +71,9 @@ const FileBlock = memo(function FileBlock({
   pr,
   threads,
   drafts,
+  findings,
+  added,
+  onAddFinding,
   source,
 }: {
   file: DiffFile;
@@ -79,6 +85,12 @@ const FileBlock = memo(function FileBlock({
   threads: Map<string, DiffThreadItem[]>;
   /** Your pending comments, by line. */
   drafts: Map<string, DraftComment[]>;
+  /** Reviewers' findings, by line (findingsOnDiff.ts). */
+  findings: Map<string, InlineFinding[]>;
+  /** The keys of the findings already in your review. */
+  added: Set<string>;
+  /** Null when there's no review to add a finding to. */
+  onAddFinding: ((item: InlineFinding) => void) | null;
   /** Where to read the file to show more of it; null when that isn't possible. */
   source: FileSource | null;
 }) {
@@ -213,6 +225,7 @@ const FileBlock = memo(function FileBlock({
                     const key = anchor ? threadKey(file.path, anchor.side, anchor.line) : null;
                     const existing = key ? threads.get(key) : undefined;
                     const pending = key ? drafts.get(key) : undefined;
+                    const noted = key ? findings.get(key) : undefined;
 
                     return (
                       // A fragment, not a wrapper element: a diff this size
@@ -243,6 +256,15 @@ const FileBlock = memo(function FileBlock({
 
                         {existing?.map((thread) => (
                           <DiffThread key={thread.id} thread={thread} />
+                        ))}
+
+                        {noted?.map((item) => (
+                          <DiffFinding
+                            key={item.key}
+                            item={item}
+                            added={added.has(item.key)}
+                            onAdd={onAddFinding ? () => onAddFinding(item) : undefined}
+                          />
                         ))}
 
                         {pr &&
@@ -395,10 +417,13 @@ interface Props {
   drafts?: DraftComment[];
   /** Where the diff's files can be read, to show more of them around the changes. Keep it stable. */
   source?: FileSource | null;
+  /** Reviewers' findings, by the line they're about (findingsOnLines). Keep it stable. */
+  findings?: Map<string, InlineFinding[]>;
 }
 
 const NO_THREADS: DiffThreadItem[] = [];
 const NO_DRAFTS: DraftComment[] = [];
+const NO_FINDINGS = new Map<string, InlineFinding[]>();
 
 export const DiffView = memo(function DiffView({
   diff,
@@ -407,6 +432,7 @@ export const DiffView = memo(function DiffView({
   threads = NO_THREADS,
   drafts = NO_DRAFTS,
   source = null,
+  findings = NO_FINDINGS,
 }: Props) {
   // Decide up front which files start open, so scrolling never triggers work.
   const openFlags = useMemo(() => {
@@ -467,6 +493,12 @@ export const DiffView = memo(function DiffView({
     () => draftsOnLines(drafts, pr?.headSha ?? null),
     [drafts, pr?.headSha],
   );
+  const added = useAdded(pr?.id);
+  // Placed as the findings were: on its line when it can be, else in the summary.
+  const addToReview = useMemo(
+    () => (pr ? (item: InlineFinding) => addFinding(pr, item.review, item.finding, item.index, diff) : null),
+    [pr, diff],
+  );
 
   if (diff.files.length === 0) {
     return (
@@ -525,6 +557,9 @@ export const DiffView = memo(function DiffView({
               pr={pr}
               threads={byLine}
               drafts={pendingByLine}
+              findings={findings}
+              added={added}
+              onAddFinding={addToReview}
               source={source}
             />
           ))}

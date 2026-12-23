@@ -24,7 +24,7 @@
  */
 
 import { relative } from "node:path";
-import { SAFE_TOOLS, type AiProvider, type AiReviewConfig, type CliStatus, type ReviewKind } from "../shared/aiReview.ts";
+import { SAFE_TOOLS, type AiProvider, type AiReviewConfig, type CliStatus, type ReviewKind, type TokenUsage } from "../shared/aiReview.ts";
 import { FINDINGS_INSTRUCTIONS, splitReview } from "../shared/findings.ts";
 import { childEnv } from "./env.ts";
 
@@ -251,6 +251,8 @@ export interface StreamState {
     ok: boolean;
     text: string;
     costUsd: number | null;
+    /** Tokens used, for a CLI that reports them in place of a cost (Codex). */
+    tokens?: TokenUsage | null;
     turns: number | null;
     durationMs: number | null;
   } | null;
