@@ -12,6 +12,8 @@ function read<T>(key: string, parse: Parse<T>, fallback: T): T {
 /**
  * useState, kept in localStorage under `key` so it survives a restart.
  * `parse` checks what's stored; anything it rejects reads as `fallback`.
+ * The setter is useState's own, so it keeps its identity across renders and
+ * is safe to list in effect and callback dependencies.
  */
 export function usePersistentState<T>(key: string, fallback: T, parse: Parse<T>): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => read(key, parse, fallback));

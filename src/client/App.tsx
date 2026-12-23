@@ -413,7 +413,7 @@ export function App() {
       select(pr);
       setPreviewTab(reviewTab(reviewerId));
     },
-    [select],
+    [select, setPreviewTab],
   );
 
   // Clicking a macOS notification opens the review it was about — once the
@@ -631,7 +631,7 @@ export function App() {
         if (tab === "hidden") setTab("queue");
       }
     },
-    [tab],
+    [tab, setHistoryQuery, setMineQuery, setQuery, setTab],
   );
 
   /** Refresh whatever list is showing. Archive is made from the queue. */
@@ -865,6 +865,8 @@ export function App() {
     askApprove,
     toggleHidden,
     openSettings,
+    setPreviewTab,
+    setTab,
   ]);
 
   // The desktop app's menus: the same actions as ",", Shift+R and "?".
