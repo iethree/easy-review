@@ -3,9 +3,8 @@
 #
 # Most of it runs on Linux, where runners are plentiful. Tests that drive
 # macOS tools (codesign, ditto) are in *.macos.test.ts files: they skip on
-# Linux and run in the macos job. macOS runners are sometimes not available,
-# and then that job is cancelled when it times out in the queue. The Retry
-# workflow (retry.yml) runs it again.
+# Linux and run on Blacksmith in the macos job. The Retry workflow (retry.yml)
+# handles cancelled macOS jobs.
 
 name: Checks
 
@@ -44,7 +43,7 @@ jobs:
       - run: bun test
 
   macos:
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5

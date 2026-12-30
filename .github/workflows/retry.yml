@@ -1,11 +1,7 @@
 # Runs a cancelled macOS job again.
 #
-# macOS runners are sometimes not available. Then a job that targets one
-# waits in the queue until its timeout-minutes run out, and GitHub cancels it
-# without running a step: the job's conclusion is "cancelled" and the run's is
-# "failure". When a Checks or Release run ends without success, this workflow
-# re-runs that run's cancelled macOS jobs, at most until the run's third
-# attempt.
+# When a Checks or Release run ends without success, retry cancelled or
+# timed-out macOS jobs up to the run's third attempt.
 #
 # A run that a newer run of the same workflow, branch and event replaces is
 # left alone: its cancel was the concurrency group's, or the newer run makes
@@ -51,11 +47,11 @@ jobs:
             exit 0
           fi
 
-          # The latest attempt's jobs.
+          # Match Blacksmith and GitHub-hosted macOS labels on the latest attempt.
           jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
             .jobs[]
             | select(.conclusion == "cancelled" or .conclusion == "timed_out")
-            | select(any(.labels[]; startswith("macos")))
+            | select(any(.labels[]; test("^(blacksmith-[0-9]+vcpu-)?macos-")))
             | .id')
           count=$(printf '%s' "$jobs" | grep -c . || true)
 
