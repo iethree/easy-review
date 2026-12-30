@@ -115,6 +115,8 @@ else echo '{"threadId":"a","runId":"a","delivery":"queued"}'; fi`);
       wait.resolve(headSha);
       expect((await firstSend).ok).toBe(false);
       expect((await send()).status).toBe(403);
+      const rerun = await fetch(`${url}/api/local/reviews`, post({ owner: "org", name: "repo", number: 7, t3Head: headSha }));
+      expect(rerun.status).toBe(403);
       expect(await args().exists()).toBe(false);
 
       enabled = true;

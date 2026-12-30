@@ -88,6 +88,8 @@ const NO_FINDINGS = new Map<string, InlineFinding[]>();
 export interface AiControls {
   available: boolean;
   t3Enabled: boolean;
+  jobs: readonly AiReviewSummary[];
+  followUp: (pr: PullRequest, ids: string[]) => Promise<void>;
   /** The latest review by each reviewer. */
   reviewsByPr: Map<string, AiReviewSummary[]>;
   reviewerIds: ReadonlySet<string>;
@@ -269,7 +271,10 @@ export function PreviewPane(props: Props) {
         </Tabs.List>
       </Tabs>
       {ai.t3Enabled && !pr.target && pr.headSha ? (
-        <T3Review key={`${pr.id}:${pr.headSha}`} pr={pr} reviews={reviews}>{body}</T3Review>
+        <T3Review key={`${pr.id}:${pr.headSha}`} pr={pr} reviews={reviews} jobs={ai.jobs}
+          rerun={(ids) => ai.followUp(pr, ids)}>
+          {body}
+        </T3Review>
       ) : body}
     </div>
   );

@@ -31,6 +31,8 @@ Select current findings in one or more reviewer tabs on a PR. Choose **Fix**, **
 
 Use **Send to T3 Code** or ⌘/Ctrl + Enter inside the handoff controls. Check T3 before retrying an unconfirmed send. Copying works without the CLI and leaves your GitHub review untouched.
 
+Confirmed sends get a **Sent to T3** marker. Click it to copy the thread ID. **T3 history** keeps references to the original reviews in this browser or desktop app. After the PR head changes, **Re-review** runs the same reviewers on the new commit, skipping reviews in progress or already completed for it.
+
 ## The desktop app (macOS and Linux)
 
 ```bash

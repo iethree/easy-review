@@ -15,7 +15,7 @@ test("disabled and stale reviews have no T3 controls", () => {
   const render = (headSha: string | null) => renderToStaticMarkup(
     <MantineProvider>
       {headSha === null ? <Card /> : (
-        <T3Review pr={{ headSha: "current" } as PullRequest}
+        <T3Review jobs={[]} rerun={async () => {}} pr={{ headSha: "current" } as PullRequest}
           reviews={[{ id: "id", headSha, status: "done" } as AiReviewSummary]}>
           <Card />
         </T3Review>

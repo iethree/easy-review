@@ -4,11 +4,14 @@ import { notifications } from "@mantine/notifications";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { SEVERITIES, type Finding } from "../../shared/findings.ts";
 import type { PullRequest } from "../../shared/types.ts";
+import { historyFor, recordSend, sentTo, type SentBatch } from "../t3History.ts";
+import { T3History, ThreadReference } from "./T3History.tsx";
 import { T3Destination } from "./T3Destination.tsx";
 import { findingKey } from "../assembly.ts";
 import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding, type T3Action } from "../../shared/t3Prompt.ts";
 
 interface Picker {
+  history: SentBatch[];
   sending: boolean;
   reviews: readonly AiReviewSummary[];
   selected: SelectedFinding[];
@@ -18,16 +21,20 @@ interface Picker {
 
 const Selection = createContext<Picker | null>(null);
 
-export function T3Review({ pr, reviews, children }: {
+export function T3Review({ pr, reviews, jobs, rerun, children }: {
   pr: PullRequest;
   reviews: readonly AiReviewSummary[];
+  jobs: readonly AiReviewSummary[];
+  rerun: (ids: string[]) => Promise<void>;
   children: ReactNode;
 }) {
+  const [history, setHistory] = useState(() => historyFor(pr));
   const [sending, setSending] = useState(false);
   const [items, setItems] = useState<SelectedFinding[]>([]);
   const current = reviews.filter((r) => r.status === "done" && r.headSha === pr.headSha);
   const selected = currentSelection(items, pr.headSha, current);
   const picker: Picker = {
+    history,
     sending,
     reviews: current,
     selected,
@@ -37,9 +44,22 @@ export function T3Review({ pr, reviews, children }: {
   return (
     <Selection.Provider value={picker}>
       {children}
-      {selected.length > 0 && <PromptBar pr={pr} selected={selected} sending={sending} setSending={setSending} clear={() => setItems([])} />}
+      {selected.length > 0 ? (
+        <PromptBar
+          pr={pr} selected={selected} sending={sending} setSending={setSending} clear={() => setItems([])}
+          record={(id) => setHistory(recordSend(pr, id, selected, reviews, history))}
+        />
+      ) : (
+        <T3History history={history} head={pr.headSha} reviews={reviews} jobs={jobs} rerun={rerun} />
+      )}
     </Selection.Provider>
   );
+}
+
+export function SentMarker({ headSha, itemKey }: { headSha: string; itemKey: string }) {
+  const picker = useContext(Selection);
+  const batch = picker && sentTo(picker.history, headSha, itemKey);
+  return batch ? <ThreadReference batch={batch} badge /> : null;
 }
 
 export function useT3Picker(id: string, findings: Finding[]) {
@@ -81,9 +101,10 @@ export function useT3Picker(id: string, findings: Finding[]) {
   };
 }
 
-function PromptBar({ pr, selected, clear, sending, setSending }: {
+function PromptBar({ pr, selected, clear, sending, setSending, record }: {
   pr: PullRequest;
   selected: SelectedFinding[];
+  record: (threadId: string) => void;
   clear: () => void;
   sending: boolean;
   setSending: (busy: boolean) => void;
@@ -132,6 +153,7 @@ function PromptBar({ pr, selected, clear, sending, setSending }: {
           pr={pr} selected={selected} action={action} instructions={instructions} sendButton={sendButton}
           sending={sending} setSending={setSending}
           onSent={(receipt) => {
+            record(receipt.threadId);
             notifications.show({ color: "teal", message: receipt.delivery === "queued" ? "Queued in T3 Code" : "Sent to T3 Code" });
             clear();
           }}

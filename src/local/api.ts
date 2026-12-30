@@ -201,6 +201,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
             head?: unknown;
             reviewers?: unknown;
             adhoc?: unknown;
+            t3Head?: unknown;
           } | null;
           const owner = String(input?.owner ?? "");
           const name = String(input?.name ?? "");
@@ -218,6 +219,11 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           if (kind === "repo" && head && !REF.test(head)) return fail("That isn't a branch, tag or commit.", 400);
           if (kind !== "pr" && kind !== "diff" && kind !== "repo") return fail("kind is pr, diff or repo", 400);
 
+          const t3Head = input?.t3Head;
+          if (t3Head !== undefined) {
+            if (!jobs.getConfig().t3Enabled) return fail("T3 Code integration is disabled.", 403);
+            if (kind !== "pr" || typeof t3Head !== "string" || !t3Head) return fail("Expected a PR head.", 400);
+          }
           const all = await listReviewers();
           // No list: the first reviewer, as before there was a choice.
           const ids = Array.isArray(input?.reviewers) ? input.reviewers : all.slice(0, 1).map((r) => r.id);
@@ -232,7 +238,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           }
           const started =
             kind === "pr"
-              ? await jobs.start(owner, name, number, chosen, { adhoc: input?.adhoc === true })
+              ? await jobs.start(owner, name, number, chosen, { adhoc: input?.adhoc === true, t3Head })
               : await jobs.startCommits(
                   owner,
                   name,

@@ -113,10 +113,10 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
 
   const start = useCallback(
     /** No reviewers: the server uses the first. */
-    async (pr: { owner: string; name: string; number: number }, reviewers?: string[]) => {
+    async (pr: { owner: string; name: string; number: number }, reviewers?: string[], followUp?: { t3Head: string; adhoc: boolean }) => {
       await call("/api/local/reviews", {
         method: "POST",
-        body: JSON.stringify({ owner: pr.owner, name: pr.name, number: pr.number, reviewers }),
+        body: JSON.stringify({ owner: pr.owner, name: pr.name, number: pr.number, reviewers, ...followUp }),
       });
       await refresh();
     },
