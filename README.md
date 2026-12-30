@@ -27,6 +27,10 @@ Before you push: `bun run lint`, `bun run typecheck` and `bun test`. CI runs all
 
 Settings → AI review → **Enable T3 Code integration** is off by default. Direct sending requires the local `t3` CLI on the server's PATH and a running T3 Code instance. Sending findings can start an agent turn in your project. Enabling the switch alone sends nothing. Switching it off prevents further requests and leaves turns already sent to T3 running.
 
+Select current findings in one or more reviewer tabs on a PR. Choose **Fix**, **Investigate** or **Fix and push**, then **Copy prompt** or **Choose destination**. A unique linked thread is preselected. You can choose another thread or enter another checkout of the same repository. **New thread** starts in a new worktree based on the reviewed commit, which must exist in that checkout.
+
+Use **Send to T3 Code** or ⌘/Ctrl + Enter inside the handoff controls. Check T3 before retrying an unconfirmed send. Copying works without the CLI and leaves your GitHub review untouched.
+
 ## The desktop app (macOS and Linux)
 
 ```bash

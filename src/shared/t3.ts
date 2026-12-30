@@ -23,3 +23,8 @@ export function matchThread(project: T3Project, saved: Destination | null): stri
   const matches = project.threads.filter((t) => t.linked);
   return matches.length === 1 ? matches[0]?.id ?? null : null;
 }
+
+export interface T3Receipt {
+  threadId: string;
+  delivery: "started" | "queued";
+}

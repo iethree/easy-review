@@ -1,13 +1,15 @@
 import { Button, Checkbox, Group, Select, Stack, Text, Textarea } from "@mantine/core";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { notifications } from "@mantine/notifications";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { SEVERITIES, type Finding } from "../../shared/findings.ts";
 import type { PullRequest } from "../../shared/types.ts";
 import { T3Destination } from "./T3Destination.tsx";
 import { findingKey } from "../assembly.ts";
-import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding, type T3Action } from "../t3Prompt.ts";
+import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding, type T3Action } from "../../shared/t3Prompt.ts";
 
 interface Picker {
+  sending: boolean;
   reviews: readonly AiReviewSummary[];
   selected: SelectedFinding[];
   add: (items: SelectedFinding[]) => void;
@@ -21,10 +23,12 @@ export function T3Review({ pr, reviews, children }: {
   reviews: readonly AiReviewSummary[];
   children: ReactNode;
 }) {
+  const [sending, setSending] = useState(false);
   const [items, setItems] = useState<SelectedFinding[]>([]);
   const current = reviews.filter((r) => r.status === "done" && r.headSha === pr.headSha);
   const selected = currentSelection(items, pr.headSha, current);
   const picker: Picker = {
+    sending,
     reviews: current,
     selected,
     add: (more) => setItems(selectItems(selected, more)),
@@ -33,7 +37,7 @@ export function T3Review({ pr, reviews, children }: {
   return (
     <Selection.Provider value={picker}>
       {children}
-      {selected.length > 0 && <PromptBar pr={pr} selected={selected} clear={() => setItems([])} />}
+      {selected.length > 0 && <PromptBar pr={pr} selected={selected} sending={sending} setSending={setSending} clear={() => setItems([])} />}
     </Selection.Provider>
   );
 }
@@ -54,7 +58,7 @@ export function useT3Picker(id: string, findings: Finding[]) {
         {(["all", "blocking", "suggestion"] as const).map((severity) => {
           const batch = findings.map(item).filter((i) => severity === "all" || i.finding.severity === severity);
           return (
-            <Button key={severity} size="compact-xs" variant="subtle" disabled={!batch.length} onClick={() => picker.add(batch)}>
+            <Button key={severity} size="compact-xs" variant="subtle" disabled={picker.sending || !batch.length} onClick={() => picker.add(batch)}>
               {{ all: "All", blocking: "Blocking", suggestion: "Suggestions" }[severity]}
             </Button>
           );
@@ -68,6 +72,7 @@ export function useT3Picker(id: string, findings: Finding[]) {
         <Checkbox
           size="xs"
           aria-label={`Select for T3: ${finding.title}`}
+          disabled={picker.sending}
           checked={checked}
           onChange={() => checked ? picker.remove(entry.key) : picker.add([entry])}
         />
@@ -76,7 +81,14 @@ export function useT3Picker(id: string, findings: Finding[]) {
   };
 }
 
-function PromptBar({ pr, selected, clear }: { pr: PullRequest; selected: SelectedFinding[]; clear: () => void }) {
+function PromptBar({ pr, selected, clear, sending, setSending }: {
+  pr: PullRequest;
+  selected: SelectedFinding[];
+  clear: () => void;
+  sending: boolean;
+  setSending: (busy: boolean) => void;
+}) {
+  const sendButton = useRef<HTMLButtonElement>(null);
   const [choosing, setChoosing] = useState(false);
   const [action, setAction] = useState<T3Action>("Fix");
   const [instructions, setInstructions] = useState("");
@@ -88,15 +100,22 @@ function PromptBar({ pr, selected, clear }: { pr: PullRequest; selected: Selecte
   }).filter(Boolean);
 
   return (
-    <Stack p="xs" gap={6} style={{ borderTop: "1px solid var(--er-row-border)", maxHeight: "45%", overflow: "auto" }}>
+    <Stack p="xs" gap={6}
+      onKeyDown={(e) => {
+        if (!(e.metaKey || e.ctrlKey) || e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat && !sending) sendButton.current?.click();
+      }}
+      style={{ borderTop: "1px solid var(--er-row-border)", maxHeight: "45%", overflow: "auto" }}>
       <Group gap="xs" justify="space-between">
         <Text size="xs" fw={600}>T3 Code · {selected.length} selected · {counts.join(" · ")}</Text>
-        <Button size="compact-xs" color="gray" variant="subtle" onClick={clear}>Clear</Button>
+        <Button size="compact-xs" color="gray" variant="subtle" disabled={sending} onClick={clear}>Clear</Button>
       </Group>
       <Group gap="xs">
-        <Select size="xs" w={135} aria-label="T3 action" allowDeselect={false}
+        <Select disabled={sending} size="xs" w={135} aria-label="T3 action" allowDeselect={false}
           data={["Fix", "Investigate", "Fix and push"]} value={action} onChange={(v) => setAction(v as T3Action)} />
-        <Textarea size="xs" autosize minRows={1} maxRows={4} style={{ flex: "1 1 160px" }}
+        <Textarea disabled={sending} size="xs" autosize minRows={1} maxRows={4} style={{ flex: "1 1 160px" }}
           placeholder="Optional instructions" aria-label="Optional instructions"
           value={instructions} onChange={(e) => setInstructions(e.currentTarget.value)} />
         <Button variant="light" size="xs" onClick={async () => {
@@ -104,11 +123,20 @@ function PromptBar({ pr, selected, clear }: { pr: PullRequest; selected: Selecte
         }}>
           {copy?.prompt === prompt ? copy.status : "Copy prompt"}
         </Button>
-        <Button size="xs" variant="default" onClick={() => setChoosing(!choosing)}>
+        <Button size="xs" variant="default" disabled={sending} onClick={() => setChoosing(!choosing)}>
           {choosing ? "Hide destination" : "Choose destination"}
         </Button>
       </Group>
-      {choosing && selected[0] && <T3Destination pr={pr} reviewId={selected[0].reviewId} />}
+      {choosing && (
+        <T3Destination
+          pr={pr} selected={selected} action={action} instructions={instructions} sendButton={sendButton}
+          sending={sending} setSending={setSending}
+          onSent={(receipt) => {
+            notifications.show({ color: "teal", message: receipt.delivery === "queued" ? "Queued in T3 Code" : "Sent to T3 Code" });
+            clear();
+          }}
+        />
+      )}
     </Stack>
   );
 }

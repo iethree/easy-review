@@ -297,6 +297,10 @@ export class ReviewJobs {
     }));
   }
 
+  async currentHead({ owner, name, number }: AiReviewSummary): Promise<string> {
+    return (await (await this.github()).fetchPullRequest(owner, name, number)).headSha;
+  }
+
   private async github(): Promise<GitHubClient> {
     const token = await this.getToken();
     if (!token) throw new Error("Not signed in to GitHub — run `gh auth login`.");

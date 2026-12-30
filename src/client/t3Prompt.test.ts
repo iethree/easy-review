@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding } from "./t3Prompt.ts";
+import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding } from "../shared/t3Prompt.ts";
 
 const pr = { repo: "org/project", number: 42, url: "https://github.com/org/project/pull/42", headSha: "abc" };
 const one: SelectedFinding = {

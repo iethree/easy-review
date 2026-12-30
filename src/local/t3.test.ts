@@ -2,6 +2,11 @@ import { expect, test } from "bun:test";
 import { chmod, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APP_ORIGIN, forward } from "../../desktop/proxy.ts";
+import { DEFAULT_AI_CONFIG, type AiReviewJob } from "../shared/aiReview.ts";
+import { t3Prompt } from "../shared/t3Prompt.ts";
+import { createLocalApi } from "./api.ts";
+import { ReviewJobs } from "./jobs.ts";
 import { matchThread } from "../shared/t3.ts";
 import { git } from "./git.ts";
 import { discoverT3, parseThreads } from "./t3.ts";
@@ -60,5 +65,73 @@ echo '${JSON.stringify([first])}'`);
     await script("exit 1");
     await expect(discoverT3(review, path, signal)).rejects.toThrow("running T3");
     await expect(discoverT3(review, path, AbortSignal.abort())).rejects.toThrow();
+  });
+});
+
+test("send through web and desktop routes with a fake CLI, checking stale, concurrent and uncertain sends", async () => {
+  await fixture(async (path, script) => {
+    await git(["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "test"], { cwd: path });
+    const headSha = (await git(["rev-parse", "HEAD"], { cwd: path })).trim();
+    const finding = { severity: "blocking" as const, title: "Broken", body: "Line one\nLine two" };
+    const review = {
+      id: "review", owner: "org", name: "repo", number: 7, headSha, status: "done", reviewerName: "A",
+      review: ["```easy-review-findings", JSON.stringify([finding]), "```"].join("\n"),
+    } as AiReviewJob;
+    const jobs = new ReviewJobs(async () => undefined, { autoSweep: false });
+    let enabled = true;
+    jobs.getConfig = () => ({ ...DEFAULT_AI_CONFIG, t3Enabled: enabled });
+    jobs.get = (id) => id === review.id ? review : undefined;
+    jobs.list = () => [review];
+    jobs.currentHead = async () => headSha;
+    const { handle } = createLocalApi(jobs);
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handle });
+    const url = server.url.origin;
+    const route = "/api/local/t3/send";
+    const instructions = "Keep this literal\n$(echo hello) ' \"";
+    const input = { reviewId: "review", keys: ["review:0"], action: "Fix", instructions, path, headSha, newThread: false, threadId: "a" };
+    const post = (value: unknown) => ({ method: "POST", body: JSON.stringify(value) });
+    const send = (overrides = {}) => fetch(url + route, post({ ...input, ...overrides }));
+    const fake = `if [ "$2" = list ]; then echo '${JSON.stringify([first])}'; exit; fi
+echo "$@" >> "${path}/args"
+cat > "${path}/message"`;
+    const args = () => Bun.file(join(path, "args"));
+    try {
+      await script(`${fake}
+if [ "$2" = start ]; then echo '{"threadId":"new","runId":"b"}'
+else echo '{"threadId":"a","runId":"a","delivery":"queued"}'; fi`);
+      expect((await send({ keys: [] })).ok).toBe(false);
+      expect((await send({ threadId: "missing" })).ok).toBe(false);
+      jobs.currentHead = async () => "changed";
+      expect((await send()).ok).toBe(false);
+      expect(await args().exists()).toBe(false);
+
+      const wait = Promise.withResolvers<string>();
+      const checking = Promise.withResolvers<void>();
+      jobs.currentHead = () => { checking.resolve(); return wait.promise; };
+      const firstSend = send();
+      await checking.promise;
+      expect((await send()).status).toBe(409);
+      enabled = false;
+      wait.resolve(headSha);
+      expect((await firstSend).ok).toBe(false);
+      expect((await send()).status).toBe(403);
+      expect(await args().exists()).toBe(false);
+
+      enabled = true;
+      jobs.currentHead = async () => headSha;
+      expect(await (await send()).json()).toEqual({ threadId: "a", delivery: "queued" });
+      const message = await Bun.file(join(path, "message")).text();
+      expect(message).toBe(t3Prompt({ repo: "org/repo", url: "https://github.com/org/repo/pull/7", number: 7, headSha },
+        [{ key: "review:0", reviewId: "review", reviewer: "A", finding, headSha }], "Fix", instructions));
+      const start = new Request(APP_ORIGIN + route, post({ ...input, newThread: true, threadId: null }));
+      expect(await (await forward(start, url)).json()).toEqual({ threadId: "new", delivery: "started" });
+      expect(await args().text()).toContain("thread send a - --json");
+      expect(await args().text()).toContain(`thread start ${path} - --worktree ${headSha}`);
+      await script(`${fake}\necho '{}'`);
+      expect(await (await send()).text()).toContain("unconfirmed");
+      expect((await args().text()).trim().split("\n")).toHaveLength(3);
+    } finally {
+      server.stop(true);
+    }
   });
 });

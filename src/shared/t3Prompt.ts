@@ -1,5 +1,5 @@
-import type { Finding } from "../shared/findings.ts";
-import type { PullRequest } from "../shared/types.ts";
+import type { Finding } from "./findings.ts";
+import type { PullRequest } from "./types.ts";
 
 export type T3Action = "Fix" | "Investigate" | "Fix and push";
 
