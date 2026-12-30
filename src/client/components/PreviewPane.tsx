@@ -45,6 +45,7 @@ import { FindBar } from "./FindBar.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { PrDescription } from "./PrDescription.tsx";
 import { ReviewActions } from "./ReviewActions.tsx";
+import { T3Review } from "./T3Review.tsx";
 import { TabVerdict } from "./Verdict.tsx";
 
 interface Props {
@@ -86,6 +87,7 @@ const NO_FINDINGS = new Map<string, InlineFinding[]>();
 /** Local Claude reviews; `available` is false when the claude CLI isn't installed. */
 export interface AiControls {
   available: boolean;
+  t3Enabled: boolean;
   /** The latest review by each reviewer. */
   reviewsByPr: Map<string, AiReviewSummary[]>;
   reviewerIds: ReadonlySet<string>;
@@ -155,6 +157,61 @@ export function PreviewPane(props: Props) {
   // A whole repository has no diff: its description stands in.
   const tab = pr.target && !pr.target.baseSha && resolved.tab === "diff" ? "description" : resolved.tab;
 
+  const body = (
+    <div className="er-pane-body">
+      <FindBar scrollRef={scrollRef} />
+      {deferred && (
+        <div
+          // Keyed so every pull request (and tab) starts at the top, with its
+          // own fresh expand/collapse state.
+          key={`${deferred.id}:${tab}`}
+          className="er-pane-scroll"
+          ref={setScrollEl}
+          tabIndex={-1}
+          data-stale={stale}
+        >
+          <Box p="sm">
+            <ErrorBoundary>
+              {review ? (
+                <AiReviewPanel
+                  key={review.id}
+                  // A diff or a repository has no pull request for its points to go into.
+                  pr={deferred.target ? null : deferred}
+                  job={review}
+                  // Re-run by the same reviewer; one deleted since, or a review
+                  // from before there were reviewers, asks instead.
+                  onStart={() =>
+                    ai.start(deferred, ai.reviewerIds.has(review.reviewerId) ? review.reviewerId : undefined)
+                  }
+                  onCancel={ai.cancel}
+                  onRemove={ai.remove}
+                  onFindingAdded={ai.findingAdded}
+                  onAsk={(quote) => ai.ask(review, quote)}
+                  onQuestion={(text) => ai.question(review.id, text)}
+                />
+              ) : deferred.target ? (
+                tab === "diff" && deferred.target.baseSha ? (
+                  <TargetDiff pr={deferred} reviews={deferredReviews} />
+                ) : (
+                  <Markdown>{deferred.body}</Markdown>
+                )
+              ) : tab === "description" ? (
+                <PrDescription
+                  pr={deferred}
+                  viewer={props.viewer}
+                  claude={reviews}
+                  onOpenReview={(job) => props.onTabChange(reviewTab(job.reviewerId))}
+                />
+              ) : (
+                <Body pr={deferred} reviews={deferredReviews} />
+              )}
+            </ErrorBoundary>
+          </Box>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     // biome-ignore lint/a11y: onFocus tracks which pane has focus; it isn't an action
     <div className="er-pane" data-focused={focused} onFocus={onFocusPane}>
@@ -211,58 +268,9 @@ export function PreviewPane(props: Props) {
           )}
         </Tabs.List>
       </Tabs>
-      <div className="er-pane-body">
-        <FindBar scrollRef={scrollRef} />
-        {deferred && (
-          <div
-            // Keyed so every pull request (and tab) starts at the top, with its
-            // own fresh expand/collapse state.
-            key={`${deferred.id}:${tab}`}
-            className="er-pane-scroll"
-            ref={setScrollEl}
-            tabIndex={-1}
-            data-stale={stale}
-          >
-            <Box p="sm">
-              <ErrorBoundary>
-                {review ? (
-                  <AiReviewPanel
-                    key={review.id}
-                    // A diff or a repository has no pull request for its points to go into.
-                    pr={deferred.target ? null : deferred}
-                    job={review}
-                    // Re-run by the same reviewer; one deleted since, or a review
-                    // from before there were reviewers, asks instead.
-                    onStart={() =>
-                      ai.start(deferred, ai.reviewerIds.has(review.reviewerId) ? review.reviewerId : undefined)
-                    }
-                    onCancel={ai.cancel}
-                    onRemove={ai.remove}
-                    onFindingAdded={ai.findingAdded}
-                    onAsk={(quote) => ai.ask(review, quote)}
-                    onQuestion={(text) => ai.question(review.id, text)}
-                  />
-                ) : deferred.target ? (
-                  tab === "diff" && deferred.target.baseSha ? (
-                    <TargetDiff pr={deferred} reviews={deferredReviews} />
-                  ) : (
-                    <Markdown>{deferred.body}</Markdown>
-                  )
-                ) : tab === "description" ? (
-                  <PrDescription
-                    pr={deferred}
-                    viewer={props.viewer}
-                    claude={reviews}
-                    onOpenReview={(job) => props.onTabChange(reviewTab(job.reviewerId))}
-                  />
-                ) : (
-                  <Body pr={deferred} reviews={deferredReviews} />
-                )}
-              </ErrorBoundary>
-            </Box>
-          </div>
-        )}
-      </div>
+      {ai.t3Enabled && !pr.target && pr.headSha ? (
+        <T3Review key={`${pr.id}:${pr.headSha}`} pr={pr} reviews={reviews}>{body}</T3Review>
+      ) : body}
     </div>
   );
 }

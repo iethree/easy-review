@@ -540,6 +540,7 @@ export function App() {
   const aiControls = useMemo<AiControls>(
     () => ({
       available: ai.available,
+      t3Enabled: ai.t3Enabled,
       reviewsByPr,
       reviewerIds,
       start: startAiReview,
@@ -556,7 +557,7 @@ export function App() {
         openSettings("reviewers");
       },
     }),
-    [ai.available, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
+    [ai.available, ai.t3Enabled, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
   );
 
   /** From a row's context menu: start it where it is, without opening it. */
