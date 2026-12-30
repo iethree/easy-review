@@ -1,67 +1,100 @@
 # easy-review
 
-Github's review UI is too slow for the volume of code review I'm doing every day.
+Review GitHub pull requests from the keyboard, with your queue, the diff, and your draft review side by side. Run Claude Code or Codex reviewers in parallel and see their findings directly in the diff.
 
-This is a fast, multi-paned review UI that uses your local github CLI, and the Claude Code or Codex CLI, for agent review assistance.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="./preview-light.png">
+  <img src="./preview.png" alt="easy-review showing a PR queue, a webhook retry diff with inline findings from Reliability and Performance reviewers, and a draft GitHub review with three comments">
+</picture>
 
-![screenshot](./preview.png)
+## Get started
 
-- Keyboard shortcuts for fast navigation.
-- My PRs: your own open pull requests and the ones assigned to you, for self-review — Claude reviewers and comments (GitHub doesn't let you approve your own).
-- Worktrees for multitasking.
-- Claude's findings as cards: add the ones you agree with to your review — on their line in the diff where GitHub allows, in the summary otherwise — and submit it from the review pane on the right.
-- Several Claude reviewers at once — "Security", "Performance", your own — each with its own instructions, kept as Markdown files in `~/.easy-review/reviewers`.
-- Each reviewer runs in Claude Code or Codex, on a model of its own: pick it in Settings → Reviewers, from the models each CLI lists, grouped by CLI and cheapest first. A reviewer left on the default takes the model set for its CLI in Settings → AI review, which also shows which CLIs were found.
+easy-review uses your local GitHub CLI sign-in. Install Git and [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. AI reviewers are optional.
 
-## How to use
+- **Desktop** — [Download the latest release](https://github.com/iethree/easy-review/releases/latest) for macOS or Linux. See the [installation notes](#desktop-installation) for your platform.
+- **Browser** — Install [Bun](https://bun.sh/), run these commands from the repository root, and open [localhost:5175](http://localhost:5175).
 
-```bash
+```sh
 bun install
-gh auth login    # if you aren't already signed in
-bun run dev      # http://localhost:5175
+bun run dev
 ```
 
-Before you push: `bun run lint`, `bun run typecheck` and `bun test`. CI runs all three on every push to `main` and every pull request (`.github/workflows/checks.yml`).
+## Review a pull request
 
-### T3 Code (optional)
+**Review** lists requests for you and your teams. **Mine** shows open PRs you wrote or were assigned. Use **Reviewed** for past reviews and **Archive** for items you’ve set aside. If someone requests your review again, the PR returns to **Review**.
 
-Settings → AI review → **Enable T3 Code integration** is off by default. Direct sending requires the local `t3` CLI on the server's PATH and a running T3 Code instance. Sending findings can start an agent turn in your project. Enabling the switch alone sends nothing. Switching it off prevents further requests and leaves turns already sent to T3 running.
+Press `/` to filter by title, author, repository, or PR number. Try `repo:relay is:failing` or `author:maya-chen is:ai-reviewed`. easy-review remembers your list, filter, sort order, and open tab across launches.
 
-Select current findings in one or more reviewer tabs on a PR. Choose **Fix**, **Investigate** or **Fix and push**, then **Copy prompt** or **Choose destination**. A unique linked thread is preselected. You can choose another thread or enter another checkout of the same repository. **New thread** starts in a new worktree based on the reviewed commit, which must exist in that checkout.
+1. Open **Diff** to read the code alongside GitHub comments and AI findings. Expand unchanged lines for context.
+2. Write a line comment or click **+** on a finding you agree with. If GitHub can’t anchor the finding to the diff, easy-review adds it to the summary.
+3. Click the clipboard icon to open **Your review**. Edit the drafts, then choose **Comment**, **Request changes**, or **Approve**. Drafts stay local until you submit. On your own PRs, you can leave a comment.
 
-Use **Send to T3 Code** or ⌘/Ctrl + Enter inside the handoff controls. Check T3 before retrying an unconfirmed send. Copying works without the CLI and leaves your GitHub review untouched.
+### Keyboard shortcuts
 
-Confirmed sends get a **Sent to T3** marker. Click it to copy the thread ID. **T3 history** keeps references to the original reviews in this browser or desktop app. After the PR head changes, **Re-review** runs the same reviewers on the new commit, skipping reviews in progress or already completed for it.
+| Keys | Action |
+| --- | --- |
+| `j` / `k` or `s` / `w` | Next / previous PR |
+| `←` / `→` | Switch tabs |
+| `↑` / `↓` | Scroll the code |
+| `c` | Choose a reviewer or switch between a review and the diff |
+| `o` | Hide or show the list |
+| `Shift+H` | Archive or restore the selected item |
+| `Shift+R` | Refresh from GitHub |
+| `?` | See all shortcuts |
 
-## The desktop app (macOS and Linux)
+## Review with Claude Code or Codex
 
-```bash
-bun run desktop                          # run it from source
-bun run desktop:build                    # package it for this machine → dist/desktop/
-bun run desktop:build --platform linux   # … for Linux (mac, linux or all; a Mac can package both)
-bun run desktop:build --arch x64         # … for x64 (arm64, x64 or all)
-```
+Install and sign in to either CLI or both. **Settings → AI review** shows which CLIs easy-review found. Set a default model for each provider, a timeout, and a limit on simultaneous reviews. Reviews run in local Git worktrees so you can keep working in your checkout. Safe mode is on by default.
 
-On macOS that makes a `.dmg` and a `.zip`; on Linux, an `.AppImage` and a `.deb`.
+In **Settings → Reviewers**, give each reviewer its own instructions, provider, model, and concurrency limit. For example, ask one reviewer to check failure handling and another to look for slow queries. Reviewer definitions live in `~/.easy-review/reviewers` as Markdown files. Put shared rules in **Settings → Global instructions**.
 
-The app is an Electron window around the same server: it runs the compiled server binary and shows it in a native title bar, with menus, and with links that open in your browser. When a Claude review finishes while the app is in the background, macOS tells you; click the notification to open the review. Opened from Finder, it reads your login shell's PATH, so `gh` and `claude` are found where your terminal finds them.
+- Use **+** beside the PR tabs to choose a reviewer. The **New review** button in the top bar also accepts a GitHub link to a PR, a comparison between commits, or a whole repository.
+- Open **Reviews in progress** to check running jobs. Each finished review shows its verdict and findings, along with the model, duration, turns, and usage when available.
+- Use **Ask** to follow up on a finding while the review session and checkout are available. Use **Re-run** to review a newer commit.
 
-A local build is signed ad hoc, which is enough on the Mac that built it. To sign with a Developer ID, set `CSC_NAME` to a keychain identity, or `CSC_LINK` and `CSC_KEY_PASSWORD` to a .p12 certificate.
+## Send findings to T3 Code
+
+This integration is **off by default**. Turn it on in **Settings → AI review → Enable T3 Code integration**. Enabling it sends nothing. Direct sending requires a running T3 Code instance and the `t3` CLI on the easy-review server’s `PATH`.
+
+1. Select findings from one or more reviewer tabs for the current PR commit. Choose **Fix**, **Investigate**, or **Fix and push**, then add any instructions.
+2. **Copy prompt** works without the T3 CLI. To start an agent turn directly, click **Choose destination**. easy-review preselects a unique matching thread. You can choose another thread or checkout, or start a **New thread** in a worktree based on the reviewed commit. That commit must exist in the checkout.
+3. Click **Send to T3 Code** or press `⌘/Ctrl + Enter` in the handoff controls. Sending leaves your GitHub drafts untouched. If delivery is unconfirmed, check T3 before retrying.
+
+Click **Sent to T3** to copy the thread ID. **T3 history** keeps references to the original reviews in this browser or desktop app. When the PR head changes, **Re-review** runs the same reviewers on the new commit, skipping work already in progress or completed for it. Switching the integration off prevents further sends and leaves existing turns running.
+
+## Desktop installation
+
+The Electron app runs the same local server as the browser version. Links open in your browser.
+
+### macOS
+
+Choose the `.dmg` for Apple silicon or Intel and drag easy-review to Applications. Release builds are signed ad hoc and aren’t notarized. If macOS blocks the first launch, use **System Settings → Privacy & Security → Open Anyway**.
+
+When launched from Finder, easy-review reads your login shell’s `PATH` to find the CLIs. If a review finishes in the background, click its notification to open it.
+
+The app checks for updates at startup and asks before installing them. You can also use **easy-review → Check for Updates…**. Updates need a writable installation, so launch the app from Applications instead of the disk image.
 
 ### Linux
 
-Install the `.deb` on Debian or Ubuntu (`sudo apt install ./easy-review-<version>-amd64.deb`), or make the `.AppImage` executable and run it on any distribution. Electron's sandbox needs unprivileged user namespaces. Ubuntu 24.04 and later allow them only for programs with an AppArmor profile, which the `.deb` installs. If an AppImage stops with an error about `chrome-sandbox`, run it with `--no-sandbox`.
+Install the `.deb` on Debian or Ubuntu with `sudo apt install ./easy-review-<version>-amd64.deb`, or make the `.AppImage` executable and run it. Choose the build for your architecture.
 
-Running from source on Linux, the same error can come from `node_modules/electron/dist/chrome-sandbox`. Fix it with `sudo chown root` and `sudo chmod 4755` on that file, or run `bun run desktop --no-sandbox`.
+Electron’s sandbox needs unprivileged user namespaces. On Ubuntu 24.04 and later, the `.deb` installs an AppArmor profile for this. If the AppImage reports a `chrome-sandbox` error, prefer the `.deb` where available. The `--no-sandbox` workaround disables Chromium’s sandbox.
 
-On Linux, Settings and Reviewers are in the **File** menu. The app doesn't install its own updates there: when a newer release is out, it offers to open its release page.
+Settings and Reviewers are in the **File** menu. When an update is available, the app offers to open its release page.
 
-### Releases
+## Development
 
-Every push to `main` publishes a GitHub release (`.github/workflows/release.yml`) with the macOS app (a `.dmg` for Apple silicon and one for Intel) and the Linux app (an `.AppImage` and a `.deb` for each of x64 and arm64). Versions count up by patch within the series in `package.json`: `0.1.0`, `0.1.1`, … — change it to `0.2.0` to start the next series.
+Run `bun run lint`, `bun run typecheck`, and `bun test` before pushing. [CI](.github/workflows/checks.yml) runs these on Linux and runs `bun test macos.test` separately on macOS for tests that use Apple’s signing and packaging tools.
 
-Release builds are signed ad hoc, not notarized, so macOS won't open a downloaded copy the first time. Open it from **System Settings → Privacy & Security → Open Anyway**.
+```sh
+bun run desktop                          # Run the desktop app from source
+bun run desktop:build                    # Package for this machine in dist/desktop/
+bun run desktop:build --platform linux   # mac, linux, or all
+bun run desktop:build --arch x64         # arm64, x64, or all
+```
 
-### Updates
+If running from source on Linux fails with a `chrome-sandbox` error, check that root owns `node_modules/electron/dist/chrome-sandbox` and that its mode is `4755`.
 
-The macOS app looks for a newer release when it starts, and asks before installing it; **easy-review → Check for Updates…** looks on demand. An update replaces the app where it is, so it has to be somewhere you can write to — your Applications folder, not the disk image.
+Local macOS builds use ad hoc signing. For Developer ID signing, set `CSC_NAME` to a keychain identity or supply a `.p12` certificate through `CSC_LINK` and `CSC_KEY_PASSWORD`.
+
+Every push to `main` triggers the [release workflow](.github/workflows/release.yml). It builds macOS `.dmg` and `.zip` files and Linux `.AppImage` and `.deb` packages for arm64 and x64. Patch versions increment within the series in [package.json](package.json). Change the series to `0.2.0`, for example, to start a new minor version.
