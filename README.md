@@ -23,6 +23,10 @@ bun run dev      # http://localhost:5175
 
 Before you push: `bun run lint`, `bun run typecheck` and `bun test`. CI runs all three on every push to `main` and every pull request (`.github/workflows/checks.yml`).
 
+### T3 Code (optional)
+
+Settings → AI review → **Enable T3 Code integration** is off by default. Direct sending requires the local `t3` CLI on the server's PATH and a running T3 Code instance. Sending findings can start an agent turn in your project. Enabling the switch alone sends nothing. Switching it off prevents further requests and leaves turns already sent to T3 running.
+
 ## The desktop app (macOS and Linux)
 
 ```bash

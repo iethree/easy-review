@@ -11,6 +11,7 @@ import {
   SegmentedControl,
   Select,
   Stack,
+  Switch,
   Text,
   Textarea,
   ThemeIcon,
@@ -215,6 +216,13 @@ export function ReviewSettings({
             : "For any pull request, including from people you don't know. The reviewer only reads the code: it runs none of it, edits nothing, has no web or MCP tools, and ignores the repository's own settings and hooks."}
         </Text>
       </Stack>
+
+      <Switch
+        label="Enable T3 Code integration"
+        description="Sending findings can start an agent turn in a local T3 project. Enabling this alone sends nothing. Direct sending requires the t3 CLI."
+        checked={config.t3Enabled === true}
+        onChange={(e) => update({ ...config, t3Enabled: e.currentTarget.checked }, true)}
+      />
 
       <Textarea
         size="xs"

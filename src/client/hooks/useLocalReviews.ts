@@ -42,6 +42,16 @@ const SLOW = 30_000;
  */
 export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   const [status, setStatus] = useState<LocalStatus | null>(null);
+  const [t3Enabled, setT3Enabled] = useState(false);
+  const configVersion = useRef(0);
+  useEffect(() => {
+    const changed = (enabled: boolean) => {
+      configVersion.current++;
+      setT3Enabled(enabled);
+    };
+    configListeners.add(changed);
+    return () => { configListeners.delete(changed); };
+  }, []);
   const [supported, setSupported] = useState(false);
   const [jobs, setJobs] = useState<AiReviewSummary[]>([]);
   const previous = useRef(new Map<string, AiReviewSummary>());
@@ -64,7 +74,14 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const { jobs: next } = await call<{ jobs: AiReviewSummary[] }>("/api/local/reviews");
+    // Reuse the ordinary review refresh to pick up changes from other windows.
+    const version = ++configVersion.current;
+    const result = await call<{ jobs: AiReviewSummary[]; t3Enabled: boolean }>("/api/local/reviews").catch((error) => {
+      if (version === configVersion.current) setT3Enabled(false);
+      throw error;
+    });
+    if (version === configVersion.current) setT3Enabled(result.t3Enabled === true);
+    const next = result.jobs;
     const before = previous.current;
     const after = new Map<string, AiReviewSummary>();
     // Keep the same object for anything that hasn't changed, so the list rows
@@ -166,6 +183,7 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
     available: supported && (status?.claude.available === true || status?.codex?.available === true),
     /** The server has reported its status (the CLIs may still be missing). */
     supported,
+    t3Enabled,
     status,
     jobs,
     byPr,
@@ -254,6 +272,10 @@ export function useReviewDetail(summary: AiReviewSummary | undefined) {
  * waits for that one's save, rather than loading what it replaces.
  */
 let lastSave: Promise<unknown> = Promise.resolve();
+const configListeners = new Set<(enabled: boolean) => void>();
+function notifyConfig(enabled: boolean) {
+  for (const listener of configListeners) listener(enabled);
+}
 
 export function useLocalConfig(enabled: boolean) {
   const [config, setConfig] = useState<AiReviewConfig | null>(null);
@@ -276,18 +298,30 @@ export function useLocalConfig(enabled: boolean) {
     const next = pending.current;
     if (!next) return;
     pending.current = null;
-    lastSave = call<AiReviewConfig>("/api/local/config", { method: "PUT", body: JSON.stringify(next) });
-    lastSave.then(() => setSaving("saved")).catch(() => setSaving("error"));
+    if (!next.t3Enabled) notifyConfig(false);
+    // Serialize saves so an earlier edit cannot race a switch-off.
+    const save = lastSave.catch(() => {}).then(() =>
+      call<AiReviewConfig>("/api/local/config", { method: "PUT", body: JSON.stringify(next) }),
+    );
+    lastSave = save;
+    save.then((saved) => {
+      if (lastSave === save) notifyConfig(saved.t3Enabled === true);
+      if (!pending.current) setSaving("saved");
+    }).catch(() => {
+      if (lastSave === save) notifyConfig(false);
+      setSaving("error");
+    });
   }, []);
 
   /** Applies at once, saves shortly after typing stops. */
   const update = useCallback(
-    (next: AiReviewConfig) => {
+    (next: AiReviewConfig, immediate = false) => {
       setConfig(next);
       setSaving("saving");
       pending.current = next;
       clearTimeout(timer.current);
-      timer.current = setTimeout(flush, 700);
+      if (immediate) flush();
+      else timer.current = setTimeout(flush, 700);
     },
     [flush],
   );

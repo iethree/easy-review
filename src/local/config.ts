@@ -60,6 +60,7 @@ export function normalizeConfig(input: unknown): AiReviewConfig {
     clones: typeof raw.clones === "string" ? raw.clones : d.clones,
     // Not taken from the old `readOnly`: everyone starts in safe mode, and turns YOLO on knowingly.
     yolo: typeof raw.yolo === "boolean" ? raw.yolo : d.yolo,
+    t3Enabled: raw.t3Enabled === true,
     globalInstructions: normalizeSets(raw.globalInstructions),
   };
 }

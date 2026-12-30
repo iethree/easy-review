@@ -73,6 +73,10 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
     const method = request.method;
 
     try {
+      if (parts[0] === "t3" && !jobs.getConfig().t3Enabled) {
+        return fail("T3 Code integration is disabled.", 403);
+      }
+
       if (parts[0] === "status" && method === "GET") {
         const body: LocalStatus = {
           claude: await cliStatus("claude"),
@@ -160,7 +164,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
       if (parts[0] === "reviews") {
         const id = parts[1];
 
-        if (!id && method === "GET") return json({ jobs: jobs.list() });
+        if (!id && method === "GET") return json({ jobs: jobs.list(), t3Enabled: jobs.getConfig().t3Enabled });
 
         if (!id && method === "POST") {
           const input = (await request.json().catch(() => null)) as {
