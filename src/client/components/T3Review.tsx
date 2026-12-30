@@ -3,6 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { SEVERITIES, type Finding } from "../../shared/findings.ts";
 import type { PullRequest } from "../../shared/types.ts";
+import { T3Destination } from "./T3Destination.tsx";
 import { findingKey } from "../assembly.ts";
 import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding, type T3Action } from "../t3Prompt.ts";
 
@@ -76,6 +77,7 @@ export function useT3Picker(id: string, findings: Finding[]) {
 }
 
 function PromptBar({ pr, selected, clear }: { pr: PullRequest; selected: SelectedFinding[]; clear: () => void }) {
+  const [choosing, setChoosing] = useState(false);
   const [action, setAction] = useState<T3Action>("Fix");
   const [instructions, setInstructions] = useState("");
   const [copy, setCopy] = useState<{ prompt: string; status: string } | null>(null);
@@ -102,7 +104,11 @@ function PromptBar({ pr, selected, clear }: { pr: PullRequest; selected: Selecte
         }}>
           {copy?.prompt === prompt ? copy.status : "Copy prompt"}
         </Button>
+        <Button size="xs" variant="default" onClick={() => setChoosing(!choosing)}>
+          {choosing ? "Hide destination" : "Choose destination"}
+        </Button>
       </Group>
+      {choosing && selected[0] && <T3Destination pr={pr} reviewId={selected[0].reviewId} />}
     </Stack>
   );
 }
