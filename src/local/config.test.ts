@@ -86,3 +86,35 @@ test("global instructions are saved with the config, and Settings can show what'
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("only explicit opt-in enables T3, and disabling it rejects stale requests", async () => {
+  for (const t3Enabled of [undefined, false, 1, "true", null, {}]) {
+    expect(normalizeConfig({ yolo: true, t3Enabled }).t3Enabled).toBe(false);
+  }
+  const home = await mkdtemp(join(tmpdir(), "er-opt-in-"));
+  const { PATH, EASY_REVIEW_HOME } = process.env;
+  process.env.EASY_REVIEW_HOME = home;
+  process.env.PATH = `${home}:${PATH}`;
+  try {
+    await Bun.write(join(home, "t3"), '#!/bin/sh\ntouch "$EASY_REVIEW_HOME/called"\n', { mode: 0o755 });
+    const jobs = new ReviewJobs(async () => undefined, { autoSweep: false });
+    await jobs.init();
+    const { handle } = createLocalApi(jobs);
+    const request = (path: string, method = "GET") => handle(new Request(`http://localhost/api/local/${path}`, { method }));
+    expect(jobs.getConfig().t3Enabled).toBe(false);
+    expect((await request("t3/projects")).status).toBe(403);
+    await jobs.setConfig({ t3Enabled: true });
+    const reopened = new ReviewJobs(async () => undefined, { autoSweep: false });
+    await reopened.init();
+    expect(reopened.getConfig().t3Enabled).toBe(true);
+    await jobs.setConfig({ t3Enabled: false });
+    expect(await (await request("reviews")).json()).toMatchObject({ t3Enabled: false });
+    expect((await request("t3/send", "POST")).status).toBe(403);
+    expect(await Bun.file(join(home, "called")).exists()).toBe(false);
+  } finally {
+    process.env.PATH = PATH;
+    if (EASY_REVIEW_HOME === undefined) delete process.env.EASY_REVIEW_HOME;
+    else process.env.EASY_REVIEW_HOME = EASY_REVIEW_HOME;
+    await rm(home, { recursive: true, force: true });
+  }
+});

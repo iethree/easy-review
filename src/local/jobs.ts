@@ -244,12 +244,23 @@ export class ReviewJobs {
     name: string,
     number: number,
     reviewers: Reviewer[],
-    { adhoc = false }: { adhoc?: boolean } = {},
+    { adhoc = false, t3Head }: { adhoc?: boolean; t3Head?: string } = {},
   ): Promise<AiReviewJob[]> {
-    const pending = this.underWay(prKey({ owner, name, number }), reviewers);
+    const key = prKey({ owner, name, number });
+    const pending = this.underWay(key, reviewers);
     if (pending.done) return pending.jobs;
 
     const pr = await (await this.github()).fetchPullRequest(owner, name, number);
+    if (t3Head) {
+      if (!this.config.t3Enabled) throw new Error("T3 Code integration is disabled.");
+      if (pr.headSha !== t3Head) throw new Error("The PR changed again. Refresh before re-reviewing.");
+      // Another window may have started (or finished) the new pass during the GitHub request.
+      for (const job of this.jobs.values()) {
+        if (reviewKey(job) === key && (isActive(job.status) || (job.headSha === t3Head && job.status === "done"))) {
+          pending.running.set(job.reviewerId, job);
+        }
+      }
+    }
     return this.enqueue(reviewers, pending.running, describePr(owner, name, number, pr), (reviewer) =>
       this.newJob(reviewer, {
         kind: "pr",
@@ -295,6 +306,10 @@ export class ReviewJobs {
       ...this.newJob(reviewer, { ...fields, title }),
       headRef,
     }));
+  }
+
+  async currentHead({ owner, name, number }: AiReviewSummary): Promise<string> {
+    return (await (await this.github()).fetchPullRequest(owner, name, number)).headSha;
   }
 
   private async github(): Promise<GitHubClient> {

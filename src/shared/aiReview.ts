@@ -87,6 +87,8 @@ export interface AiReviewConfig {
    * runs the pull request's code on this machine, as you.
    */
   yolo: boolean;
+  /** Explicit opt-in to sending findings to a local T3 Code project. */
+  t3Enabled: boolean;
   /** Added to every review, whichever reviewer runs it; in order. */
   globalInstructions: InstructionSet[];
 }
@@ -388,6 +390,7 @@ export const DEFAULT_AI_CONFIG: AiReviewConfig = {
   maxConcurrent: 2,
   clones: "",
   yolo: false,
+  t3Enabled: false,
   globalInstructions: [GROUND_RULES],
 };
 

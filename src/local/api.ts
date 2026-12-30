@@ -14,6 +14,7 @@ import {
   type LocalStatus,
 } from "../shared/aiReview.ts";
 import { detectCli, reviewSystemPrompt } from "./claude.ts";
+import { discoverT3, sendT3 } from "./t3.ts";
 import { modelList } from "./models.ts";
 import { ClaudeLogin } from "./claudeLogin.ts";
 import { GitHubError } from "../server/github.ts";
@@ -58,6 +59,8 @@ async function body(
 
 export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
   // `claude --version` costs a process spawn; re-check at most once a minute.
+  const sending = new Set<string>();
+  let discovery = new AbortController();
   const clis = new Map<AiProvider, { value: CliStatus; at: number }>();
   async function cliStatus(provider: AiProvider): Promise<CliStatus> {
     const known = clis.get(provider);
@@ -73,6 +76,27 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
     const method = request.method;
 
     try {
+      if (parts[0] === "t3") {
+        if (!jobs.getConfig().t3Enabled) return fail("T3 Code integration is disabled.", 403);
+        if (method === "POST" && (parts[1] === "threads" || parts[1] === "send") && !parts[2]) {
+          const signal = AbortSignal.any([request.signal, discovery.signal]);
+          const input = await request.json().catch(() => null) as { reviewId?: string; path?: string } | null;
+          const review = input?.reviewId ? jobs.get(input.reviewId) : undefined;
+          if (!review?.number || review.status !== "done" || typeof input?.path !== "string") {
+            return fail("Choose a completed pull request review.", 400);
+          }
+          if (parts[1] === "threads") return json(await discoverT3(review, input.path, signal));
+          const key = `${review.owner}/${review.name}#${review.number}`.toLowerCase();
+          if (sending.has(key)) return fail("Already sending findings for this PR.", 409);
+          sending.add(key);
+          try {
+            return json(await sendT3(jobs, review, input, signal));
+          } finally {
+            sending.delete(key);
+          }
+        }
+      }
+
       if (parts[0] === "status" && method === "GET") {
         const body: LocalStatus = {
           claude: await cliStatus("claude"),
@@ -109,7 +133,12 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
         if (method === "PUT") {
           const body = await request.json().catch(() => null);
           if (!body || typeof body !== "object") return fail("Expected a JSON body", 400);
-          return json(await jobs.setConfig(body));
+          const config = await jobs.setConfig(body);
+          if (!config.t3Enabled && !discovery.signal.aborted) {
+            discovery.abort();
+            discovery = new AbortController();
+          }
+          return json(config);
         }
       }
 
@@ -160,7 +189,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
       if (parts[0] === "reviews") {
         const id = parts[1];
 
-        if (!id && method === "GET") return json({ jobs: jobs.list() });
+        if (!id && method === "GET") return json({ jobs: jobs.list(), t3Enabled: jobs.getConfig().t3Enabled });
 
         if (!id && method === "POST") {
           const input = (await request.json().catch(() => null)) as {
@@ -172,6 +201,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
             head?: unknown;
             reviewers?: unknown;
             adhoc?: unknown;
+            t3Head?: unknown;
           } | null;
           const owner = String(input?.owner ?? "");
           const name = String(input?.name ?? "");
@@ -189,6 +219,11 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           if (kind === "repo" && head && !REF.test(head)) return fail("That isn't a branch, tag or commit.", 400);
           if (kind !== "pr" && kind !== "diff" && kind !== "repo") return fail("kind is pr, diff or repo", 400);
 
+          const t3Head = input?.t3Head;
+          if (t3Head !== undefined) {
+            if (!jobs.getConfig().t3Enabled) return fail("T3 Code integration is disabled.", 403);
+            if (kind !== "pr" || typeof t3Head !== "string" || !t3Head) return fail("Expected a PR head.", 400);
+          }
           const all = await listReviewers();
           // No list: the first reviewer, as before there was a choice.
           const ids = Array.isArray(input?.reviewers) ? input.reviewers : all.slice(0, 1).map((r) => r.id);
@@ -203,7 +238,7 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           }
           const started =
             kind === "pr"
-              ? await jobs.start(owner, name, number, chosen, { adhoc: input?.adhoc === true })
+              ? await jobs.start(owner, name, number, chosen, { adhoc: input?.adhoc === true, t3Head })
               : await jobs.startCommits(
                   owner,
                   name,
