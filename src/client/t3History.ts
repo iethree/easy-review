@@ -1,12 +1,15 @@
 import { isActive, prKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import type { PullRequest } from "../shared/types.ts";
-import type { SelectedFinding } from "../shared/t3Prompt.ts";
+import type { T3Draft } from "../shared/t3Prompt.ts";
 import { readPersisted } from "./persisted.ts";
 
 export interface SentBatch {
   threadId: string;
   headSha: string;
   sentAt: string;
+  /** Older batches only stored finding keys. A handwritten review can have none. */
+  commentCount?: number;
+  hasSummary?: boolean;
   keys: string[];
   reviewers: string[];
 }
@@ -15,7 +18,9 @@ export function parseHistory(raw: unknown): SentBatch[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((b): b is SentBatch => b && typeof b.threadId === "string" && b.threadId &&
     typeof b.headSha === "string" && b.headSha && typeof b.sentAt === "string" && Number.isFinite(Date.parse(b.sentAt)) &&
-    Array.isArray(b.keys) && b.keys.length && b.keys.every((k: unknown) => typeof k === "string" && /^[\w-]+:\d+$/.test(k)) &&
+    (b.commentCount === undefined || (Number.isSafeInteger(b.commentCount) && b.commentCount >= 0)) &&
+    (b.hasSummary === undefined || typeof b.hasSummary === "boolean") &&
+    Array.isArray(b.keys) && (b.keys.length || b.commentCount || b.hasSummary) && b.keys.every((k: unknown) => typeof k === "string" && /^[\w-]+:\d+$/.test(k)) &&
     Array.isArray(b.reviewers) && b.reviewers.every((id: unknown) => typeof id === "string"));
 }
 
@@ -31,18 +36,50 @@ export function historyFor(pr: PullRequest): SentBatch[] {
   }
 }
 
-/** Persist identifiers only. The original review text stays in the local job store. */
-export function recordSend(pr: PullRequest, threadId: string, selected: SelectedFinding[], reviews: readonly AiReviewSummary[], previous: SentBatch[]) {
-  const reviewers = reviews.filter((r) => selected.some((s) => s.reviewId === r.id)).map((r) => r.reviewerId);
-  const batch = { threadId, headSha: pr.headSha, sentAt: new Date().toISOString(), keys: selected.map((s) => s.key), reviewers };
-  const latest = historyFor(pr);
-  const next = [batch, ...(latest.length >= previous.length ? latest : previous)];
+// The sidebar sends the draft, while the preview owns the history and finding badges.
+type Listener = (key: string, history: SentBatch[]) => void;
+const listeners = new Set<Listener>();
+
+export function subscribeToSends(pr: PullRequest, update: (history: SentBatch[]) => void) {
+  const key = storageKey(pr);
+  const listener: Listener = (changed, history) => {
+    if (changed === key) update(history);
+  };
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** Track only pieces still in the draft. Never store the text of the review or prompt. */
+export function recordSend(
+  pr: PullRequest,
+  threadId: string,
+  added: ReadonlySet<string>,
+  jobs: readonly AiReviewSummary[],
+  draft: T3Draft,
+) {
+  const sources = new Set([...added].map((key) => key.split(":")[0]));
+  const reviews = jobs.filter((r) => sources.has(r.id) && r.headSha === pr.headSha && prKey(r) === prKey(pr));
+  const keys = [...added].filter((key) => /^[\w-]+:\d+$/.test(key) && reviews.some((r) => key.startsWith(`${r.id}:`)));
+  const batch: SentBatch = {
+    threadId, headSha: pr.headSha, sentAt: new Date().toISOString(), keys,
+    reviewers: [...new Set(reviews.map((r) => r.reviewerId))],
+    hasSummary: !!draft.summary.trim(), commentCount: draft.comments.length,
+  };
+  const next = [batch, ...historyFor(pr)];
+  const key = storageKey(pr);
   try {
-    localStorage.setItem(storageKey(pr), JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // Keep the marker for the current view even without writable storage.
   }
+  for (const listener of listeners) listener(key, next);
   return next;
+}
+
+export function describeBatch(batch: SentBatch): string {
+  const count = batch.commentCount;
+  if (count === undefined) return `${batch.keys.length} sent`;
+  return [batch.hasSummary && "Summary", count && `${count} comment${count === 1 ? "" : "s"}`].filter(Boolean).join(" + ");
 }
 
 export function sentTo(history: SentBatch[], headSha: string, key: string) {

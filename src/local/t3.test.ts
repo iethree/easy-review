@@ -3,7 +3,7 @@ import { chmod, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_ORIGIN, forward } from "../../desktop/proxy.ts";
-import { DEFAULT_AI_CONFIG, type AiReviewJob } from "../shared/aiReview.ts";
+import { DEFAULT_AI_CONFIG } from "../shared/aiReview.ts";
 import { t3Prompt } from "../shared/t3Prompt.ts";
 import { createLocalApi } from "./api.ts";
 import { ReviewJobs } from "./jobs.ts";
@@ -51,15 +51,15 @@ async function fixture(run: (path: string, script: (body: string) => Promise<voi
 
 test("discovery uses the checked clone, refuses other remotes and handles broken CLI responses", async () => {
   await fixture(async (path, script) => {
-    const review = { owner: "org", name: "repo", number: 7, clonePath: path, cloneSource: "detected" as const };
+    const review = { owner: "org", name: "repo", number: 7 };
     const signal = new AbortController().signal;
     await script(`[ "$1 $2 $3" = "thread list --project" ] && [ "$4" = "${path}" ] || exit 1
 echo '${JSON.stringify([first])}'`);
-    const project = await discoverT3(review, "", signal);
+    const project = await discoverT3(review, "", signal, `org/repo = ${path}`);
     expect(matchThread(project, null)).toBe("a");
     expect(project.path).toBe(path);
     await expect(discoverT3({ ...review, name: "other" }, path, signal)).rejects.toThrow("remote");
-    await expect(discoverT3({ ...review, cloneSource: "managed" }, "", signal)).rejects.toThrow("absolute");
+    await expect(discoverT3(review, "relative/path", signal)).rejects.toThrow("absolute");
     await script("echo broken");
     await expect(discoverT3(review, path, signal)).rejects.toThrow("Unexpected output");
     await script("exit 1");
@@ -72,23 +72,19 @@ test("send through web and desktop routes with a fake CLI, checking stale, concu
   await fixture(async (path, script) => {
     await git(["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "test"], { cwd: path });
     const headSha = (await git(["rev-parse", "HEAD"], { cwd: path })).trim();
-    const finding = { severity: "blocking" as const, title: "Broken", body: "Line one\nLine two" };
-    const review = {
-      id: "review", owner: "org", name: "repo", number: 7, headSha, status: "done", reviewerName: "A",
-      review: ["```easy-review-findings", JSON.stringify([finding]), "```"].join("\n"),
-    } as AiReviewJob;
+    const pull = { owner: "org", name: "repo", number: 7 };
+    const comment = { path: "file.ts", side: "RIGHT" as const, line: 3, body: "Edited\nbody", commitId: headSha };
+    const draft = { summary: "My review", comments: [comment], headSha };
     const jobs = new ReviewJobs(async () => undefined, { autoSweep: false });
     let enabled = true;
     jobs.getConfig = () => ({ ...DEFAULT_AI_CONFIG, t3Enabled: enabled });
-    jobs.get = (id) => id === review.id ? review : undefined;
-    jobs.list = () => [review];
     jobs.currentHead = async () => headSha;
     const { handle } = createLocalApi(jobs);
     const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handle });
     const url = server.url.origin;
     const route = "/api/local/t3/send";
     const instructions = "Keep this literal\n$(echo hello) ' \"";
-    const input = { reviewId: "review", keys: ["review:0"], action: "Fix", instructions, path, headSha, newThread: false, threadId: "a" };
+    const input = { ...pull, draft, action: "Fix", instructions, path, newThread: false, threadId: "a" };
     const post = (value: unknown) => ({ method: "POST", body: JSON.stringify(value) });
     const send = (overrides = {}) => fetch(url + route, post({ ...input, ...overrides }));
     const fake = `if [ "$2" = list ]; then echo '${JSON.stringify([first])}'; exit; fi
@@ -99,7 +95,17 @@ cat > "${path}/message"`;
       await script(`${fake}
 if [ "$2" = start ]; then echo '{"threadId":"new","runId":"b"}'
 else echo '{"threadId":"a","runId":"a","delivery":"queued"}'; fi`);
-      expect((await send({ keys: [] })).ok).toBe(false);
+      const lookup = await fetch(`${url}/api/local/t3/threads`, post({ ...pull, path }));
+      expect(await lookup.json()).toMatchObject({ path, threads: [{ id: "a", title: "A", linked: true }] });
+      for (const bad of [
+        { ...draft, summary: "  ", comments: [] },
+        { ...draft, comments: [{ ...comment, commitId: "old" }] },
+        { ...draft, comments: [{ ...comment, line: 0 }] },
+        { ...draft, comments: [{ ...comment, body: "  " }] },
+        { ...draft, comments: [{ ...comment, side: "bad" }] },
+      ]) {
+        expect((await send({ draft: bad })).ok).toBe(false);
+      }
       expect((await send({ threadId: "missing" })).ok).toBe(false);
       jobs.currentHead = async () => "changed";
       expect((await send()).ok).toBe(false);
@@ -123,9 +129,8 @@ else echo '{"threadId":"a","runId":"a","delivery":"queued"}'; fi`);
       jobs.currentHead = async () => headSha;
       expect(await (await send()).json()).toEqual({ threadId: "a", delivery: "queued" });
       const message = await Bun.file(join(path, "message")).text();
-      expect(message).toBe(t3Prompt({ repo: "org/repo", url: "https://github.com/org/repo/pull/7", number: 7, headSha },
-        [{ key: "review:0", reviewId: "review", reviewer: "A", finding, headSha }], "Fix", instructions));
-      const start = new Request(APP_ORIGIN + route, post({ ...input, newThread: true, threadId: null }));
+      expect(message).toBe(t3Prompt(pull, draft, "Fix", instructions));
+      const start = new Request(APP_ORIGIN + route, post({ ...input, draft: { ...draft, comments: [] }, newThread: true, threadId: null }));
       expect(await (await forward(start, url)).json()).toEqual({ threadId: "new", delivery: "started" });
       expect(await args().text()).toContain("thread send a - --json");
       expect(await args().text()).toContain(`thread start ${path} - --worktree ${headSha}`);

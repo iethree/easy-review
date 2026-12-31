@@ -4,7 +4,7 @@ import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { splitReview } from "../../shared/findings.ts";
 import { findingKey } from "../assembly.ts";
 import { useReviewDetail } from "../hooks/useLocalReviews.ts";
-import { followUp, type SentBatch } from "../t3History.ts";
+import { describeBatch, followUp, type SentBatch } from "../t3History.ts";
 import { Markdown, ReviewScreenshots } from "./Markdown.tsx";
 
 export function ThreadReference({ batch, badge = false }: { batch: SentBatch; badge?: boolean }) {
@@ -95,7 +95,7 @@ export function T3History({ history, head, reviews, jobs, rerun }: {
         {opened && history.map((entry) => (
           <Stack key={entry.sentAt} gap="xs" mb="md">
             <Group justify="space-between">
-              <Text size="xs">{new Date(entry.sentAt).toLocaleString()} · {entry.headSha.slice(0, 10)} · {entry.keys.length} sent</Text>
+              <Text size="xs">{new Date(entry.sentAt).toLocaleString()} · {entry.headSha.slice(0, 10)} · {describeBatch(entry)}</Text>
               <ThreadReference batch={entry} />
             </Group>
             {[...new Set(entry.keys.map((key) => key.split(":")[0]))].map((id) => {

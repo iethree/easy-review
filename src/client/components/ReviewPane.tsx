@@ -1,6 +1,8 @@
 import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
 import { useState } from "react";
+import type { AiReviewSummary } from "../../shared/aiReview.ts";
+import { SendReviewToT3 } from "./T3Review.tsx";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";
 import { editDraft, removeDrafts, reviewCommit, useDrafts } from "../drafts.ts";
@@ -9,6 +11,7 @@ import { EmojiTextarea } from "./EmojiTextarea.tsx";
 
 interface Props {
   pr: PullRequest | null;
+  t3Jobs: readonly AiReviewSummary[] | null;
   /** Your own pull request: GitHub only takes a comment on it. */
   ownPr: boolean;
   /** Already reviewed in this session. */
@@ -22,8 +25,9 @@ interface Props {
  * screen — its summary and its comments on the code, from you or picked from
  * Claude's findings — and the buttons that send it.
  */
-export function ReviewPane({ pr, ownPr, reviewed, onSubmit, onClose }: Props) {
-  const { summary } = useAssembly(pr?.id);
+export function ReviewPane({ pr, t3Jobs, ownPr, reviewed, onSubmit, onClose }: Props) {
+  const assembly = useAssembly(pr?.id);
+  const { summary } = assembly;
   const drafts = useDrafts(pr?.id);
   const [busy, setBusy] = useState<ReviewEvent | null>(null);
   // Approving takes two clicks, as everywhere else: the first only arms it.
@@ -86,7 +90,7 @@ export function ReviewPane({ pr, ownPr, reviewed, onSubmit, onClose }: Props) {
               </Text>
               {drafts.length === 0 ? (
                 <Text size="xs" c="dimmed">
-                  Comment on a line in the diff, or add Claude's findings from its review — they collect here
+                  Comment on a line in the diff, or add findings from a reviewer — they collect here
                   and go up together.
                 </Text>
               ) : (
@@ -176,6 +180,17 @@ export function ReviewPane({ pr, ownPr, reviewed, onSubmit, onClose }: Props) {
                   </Button>
                 )}
               </Group>
+            )}
+            {t3Jobs && (
+              <SendReviewToT3
+                key={pr.headSha}
+                pr={pr}
+                jobs={t3Jobs}
+                assembly={assembly}
+                drafts={drafts}
+                disabled={busy !== null}
+                disarmApproval={() => setArmed(false)}
+              />
             )}
           </div>
         </>

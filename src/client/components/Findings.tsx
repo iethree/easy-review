@@ -4,7 +4,7 @@ import { addFinding, findingKey, useAdded } from "../assembly.ts";
 import { peek } from "../hooks/diffStore.ts";
 import { placeFinding, summaryItem, type Finding, type FindingSeverity } from "../../shared/findings.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import { SentMarker, useT3Picker } from "./T3Review.tsx";
+import { SentMarker } from "./T3Review.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { AddButton, AskButton } from "./ProseReview.tsx";
 
@@ -32,7 +32,6 @@ interface Props {
  * author can apply — when it can, and in the summary when not.
  */
 export function Findings({ pr, review, findings, onAdded, onAsk }: Props) {
-  const picker = useT3Picker(review.id, findings);
   const added = useAdded(pr?.id);
   const isAdded = (i: number) => added.has(findingKey(review.id, i));
   const remaining = findings.map((_, i) => i).filter((i) => !isAdded(i));
@@ -67,7 +66,6 @@ export function Findings({ pr, review, findings, onAdded, onAsk }: Props) {
           </Button>
         )}
       </Group>
-      {picker?.bulk}
       {findings.map((finding, i) => {
         const severity = SEVERITY[finding.severity];
         const done = isAdded(i);
@@ -77,7 +75,6 @@ export function Findings({ pr, review, findings, onAdded, onAsk }: Props) {
           // list reads as a review rather than a wall of buttons.
           <section key={findingKey(review.id, i)} className="er-finding" data-added={done} aria-label={finding.title}>
             <Group gap={6} wrap="nowrap" pr={(onAsk ? 28 : 0) + (pr ? 32 : 0)}>
-              {picker?.checkbox(finding, i)}
               <SentMarker headSha={review.headSha} itemKey={findingKey(review.id, i)} />
               <Badge size="xs" variant="light" color={severity.color} style={{ flex: "none" }}>
                 {severity.label}

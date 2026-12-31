@@ -6,6 +6,7 @@
 
 import {
   CHECKOUT_MAX_AGE_DAYS,
+  prKey,
   providerName,
   resumeCommand,
   type AiProvider,
@@ -80,17 +81,22 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
         if (!jobs.getConfig().t3Enabled) return fail("T3 Code integration is disabled.", 403);
         if (method === "POST" && (parts[1] === "threads" || parts[1] === "send") && !parts[2]) {
           const signal = AbortSignal.any([request.signal, discovery.signal]);
-          const input = await request.json().catch(() => null) as { reviewId?: string; path?: string } | null;
-          const review = input?.reviewId ? jobs.get(input.reviewId) : undefined;
-          if (!review?.number || review.status !== "done" || typeof input?.path !== "string") {
-            return fail("Choose a completed pull request review.", 400);
+          const input = await request.json().catch(() => null) as {
+            owner?: unknown; name?: unknown; number?: unknown; path?: unknown;
+          } | null;
+          const { owner, name, number, path } = input ?? {};
+          if (typeof owner !== "string" || !/^[\w-]+$/.test(owner) ||
+              typeof name !== "string" || !NAME.test(name) || name === "." || name === ".." ||
+              typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0 || typeof path !== "string") {
+            return fail("Choose a pull request and checkout.", 400);
           }
-          if (parts[1] === "threads") return json(await discoverT3(review, input.path, signal));
-          const key = `${review.owner}/${review.name}#${review.number}`.toLowerCase();
-          if (sending.has(key)) return fail("Already sending findings for this PR.", 409);
+          const pr = { owner, name, number };
+          if (parts[1] === "threads") return json(await discoverT3(pr, path, signal, jobs.getConfig().clones));
+          const key = prKey(pr);
+          if (sending.has(key)) return fail("Already sending a review for this PR.", 409);
           sending.add(key);
           try {
-            return json(await sendT3(jobs, review, input, signal));
+            return json(await sendT3(jobs, pr, input, signal));
           } finally {
             sending.delete(key);
           }

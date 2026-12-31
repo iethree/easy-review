@@ -308,7 +308,7 @@ export class ReviewJobs {
     }));
   }
 
-  async currentHead({ owner, name, number }: AiReviewSummary): Promise<string> {
+  async currentHead({ owner, name, number }: Pick<AiReviewSummary, "owner" | "name" | "number">): Promise<string> {
     return (await (await this.github()).fetchPullRequest(owner, name, number)).headSha;
   }
 

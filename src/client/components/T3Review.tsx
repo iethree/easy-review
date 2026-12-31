@@ -1,26 +1,19 @@
-import { Button, Checkbox, Group, Select, Stack, Text, Textarea } from "@mantine/core";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { Button, Group, Modal, Select, Stack, Text, Textarea } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { IconSend } from "@tabler/icons-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
-import { SEVERITIES, type Finding } from "../../shared/findings.ts";
+import { copyPrompt, t3Prompt, type T3Action, type T3Draft } from "../../shared/t3Prompt.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import { historyFor, recordSend, sentTo, type SentBatch } from "../t3History.ts";
+import { stillAdded, type Assembly } from "../assembly.ts";
+import type { DraftComment } from "../drafts.ts";
+import { historyFor, recordSend, sentTo, subscribeToSends, type SentBatch } from "../t3History.ts";
 import { T3History, ThreadReference } from "./T3History.tsx";
 import { T3Destination } from "./T3Destination.tsx";
-import { findingKey } from "../assembly.ts";
-import { copyPrompt, currentSelection, selectItems, t3Prompt, type SelectedFinding, type T3Action } from "../../shared/t3Prompt.ts";
 
-interface Picker {
-  history: SentBatch[];
-  sending: boolean;
-  reviews: readonly AiReviewSummary[];
-  selected: SelectedFinding[];
-  add: (items: SelectedFinding[]) => void;
-  remove: (key: string) => void;
-}
+const Sent = createContext<SentBatch[]>([]);
 
-const Selection = createContext<Picker | null>(null);
-
+/** The preview keeps the history visible even when the review sidebar is closed. */
 export function T3Review({ pr, reviews, jobs, rerun, children }: {
   pr: PullRequest;
   reviews: readonly AiReviewSummary[];
@@ -29,136 +22,116 @@ export function T3Review({ pr, reviews, jobs, rerun, children }: {
   children: ReactNode;
 }) {
   const [history, setHistory] = useState(() => historyFor(pr));
-  const [sending, setSending] = useState(false);
-  const [items, setItems] = useState<SelectedFinding[]>([]);
-  const current = reviews.filter((r) => r.status === "done" && r.headSha === pr.headSha);
-  const selected = currentSelection(items, pr.headSha, current);
-  const picker: Picker = {
-    history,
-    sending,
-    reviews: current,
-    selected,
-    add: (more) => setItems(selectItems(selected, more)),
-    remove: (key) => setItems(selected.filter((item) => item.key !== key)),
-  };
+  useEffect(() => subscribeToSends(pr, setHistory), [pr]);
   return (
-    <Selection.Provider value={picker}>
+    <Sent.Provider value={history}>
       {children}
-      {selected.length > 0 ? (
-        <PromptBar
-          pr={pr} selected={selected} sending={sending} setSending={setSending} clear={() => setItems([])}
-          record={(id) => setHistory(recordSend(pr, id, selected, reviews, history))}
-        />
-      ) : (
-        <T3History history={history} head={pr.headSha} reviews={reviews} jobs={jobs} rerun={rerun} />
-      )}
-    </Selection.Provider>
+      <T3History history={history} head={pr.headSha} reviews={reviews} jobs={jobs} rerun={rerun} />
+    </Sent.Provider>
   );
 }
 
 export function SentMarker({ headSha, itemKey }: { headSha: string; itemKey: string }) {
-  const picker = useContext(Selection);
-  const batch = picker && sentTo(picker.history, headSha, itemKey);
+  const batch = sentTo(useContext(Sent), headSha, itemKey);
   return batch ? <ThreadReference batch={batch} badge /> : null;
 }
 
-export function useT3Picker(id: string, findings: Finding[]) {
-  const picker = useContext(Selection);
-  const review = picker?.reviews.find((r) => r.id === id);
-  if (!picker || !review) return null;
-
-  const item = (finding: Finding, index: number): SelectedFinding => ({
-    key: findingKey(id, index), reviewId: id, reviewer: review.reviewerName, headSha: review.headSha, finding,
-  });
-
-  return {
-    bulk: (
-      <Group gap={4}>
-        <Text size="xs" c="dimmed">Select for T3</Text>
-        {(["all", "blocking", "suggestion"] as const).map((severity) => {
-          const batch = findings.map(item).filter((i) => severity === "all" || i.finding.severity === severity);
-          return (
-            <Button key={severity} size="compact-xs" variant="subtle" disabled={picker.sending || !batch.length} onClick={() => picker.add(batch)}>
-              {{ all: "All", blocking: "Blocking", suggestion: "Suggestions" }[severity]}
-            </Button>
-          );
-        })}
-      </Group>
-    ),
-    checkbox(finding: Finding, index: number) {
-      const entry = item(finding, index);
-      const checked = picker.selected.some((s) => s.key === entry.key);
-      return (
-        <Checkbox
-          size="xs"
-          aria-label={`Select for T3: ${finding.title}`}
-          disabled={picker.sending}
-          checked={checked}
-          onChange={() => checked ? picker.remove(entry.key) : picker.add([entry])}
-        />
-      );
-    },
-  };
+interface SendProps {
+  pr: PullRequest;
+  assembly: Assembly;
+  drafts: DraftComment[];
+  jobs: readonly AiReviewSummary[];
+  disabled: boolean;
+  disarmApproval: () => void;
 }
 
-function PromptBar({ pr, selected, clear, sending, setSending, record }: {
-  pr: PullRequest;
-  selected: SelectedFinding[];
-  record: (threadId: string) => void;
-  clear: () => void;
-  sending: boolean;
-  setSending: (busy: boolean) => void;
-}) {
-  const sendButton = useRef<HTMLButtonElement>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [action, setAction] = useState<T3Action>("Fix");
-  const [instructions, setInstructions] = useState("");
-  const [copy, setCopy] = useState<{ prompt: string; status: string } | null>(null);
-  const prompt = t3Prompt(pr, selected, action, instructions);
-  const counts = SEVERITIES.map((severity) => {
-    const n = selected.filter((s) => s.finding.severity === severity).length;
-    return n && `${n} ${severity}${n > 1 && severity !== "blocking" ? "s" : ""}`;
-  }).filter(Boolean);
-
+export function SendReviewToT3({ pr, assembly, drafts, jobs, disabled, disarmApproval }: SendProps) {
+  const [opened, setOpened] = useState(false);
+  const comments = drafts.filter((d) => d.body.trim());
+  const draft = { headSha: pr.headSha, summary: assembly.summary, comments };
+  const stale = comments.some((d) => d.commitId !== pr.headSha);
+  const empty = !assembly.summary.trim() && !comments.length;
+  const blocked = disabled || empty || stale || !pr.headSha;
   return (
-    <Stack p="xs" gap={6}
-      onKeyDown={(e) => {
-        if (!(e.metaKey || e.ctrlKey) || e.key !== "Enter" || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat && !sending) sendButton.current?.click();
-      }}
-      style={{ borderTop: "1px solid var(--er-row-border)", maxHeight: "45%", overflow: "auto" }}>
-      <Group gap="xs" justify="space-between">
-        <Text size="xs" fw={600}>T3 Code · {selected.length} selected · {counts.join(" · ")}</Text>
-        <Button size="compact-xs" color="gray" variant="subtle" disabled={sending} onClick={clear}>Clear</Button>
-      </Group>
-      <Group gap="xs">
-        <Select disabled={sending} size="xs" w={135} aria-label="T3 action" allowDeselect={false}
-          data={["Fix", "Investigate", "Fix and push"]} value={action} onChange={(v) => setAction(v as T3Action)} />
-        <Textarea disabled={sending} size="xs" autosize minRows={1} maxRows={4} style={{ flex: "1 1 160px" }}
-          placeholder="Optional instructions" aria-label="Optional instructions"
-          value={instructions} onChange={(e) => setInstructions(e.currentTarget.value)} />
-        <Button variant="light" size="xs" onClick={async () => {
-          setCopy({ prompt, status: await copyPrompt(prompt) });
-        }}>
-          {copy?.prompt === prompt ? copy.status : "Copy prompt"}
-        </Button>
-        <Button size="xs" variant="default" disabled={sending} onClick={() => setChoosing(!choosing)}>
-          {choosing ? "Hide destination" : "Choose destination"}
-        </Button>
-      </Group>
-      {choosing && (
-        <T3Destination
-          pr={pr} selected={selected} action={action} instructions={instructions} sendButton={sendButton}
-          sending={sending} setSending={setSending}
-          onSent={(receipt) => {
-            record(receipt.threadId);
-            notifications.show({ color: "teal", message: receipt.delivery === "queued" ? "Queued in T3 Code" : "Sent to T3 Code" });
-            clear();
+    <>
+      <Button
+        mt={6} fullWidth size="xs" variant="light" leftSection={<IconSend size={14} />}
+        disabled={blocked}
+        onClick={() => { disarmApproval(); setOpened(true); }}
+      >
+        Send to T3 Code
+      </Button>
+      {stale && <Text size="xs" mt={4} c="dimmed">Remove comments on older commits before sending to T3.</Text>}
+      {opened && !blocked && (
+        <SendDialog
+          pr={pr}
+          draft={draft}
+          onClose={() => setOpened(false)}
+          onSent={(id) => {
+            recordSend(pr, id, stillAdded(assembly, comments), jobs, draft);
+            setOpened(false);
           }}
         />
       )}
-    </Stack>
+    </>
+  );
+}
+
+function SendDialog({ pr, draft, onClose, onSent }: {
+  pr: PullRequest;
+  draft: T3Draft;
+  onClose: () => void;
+  onSent: (threadId: string) => void;
+}) {
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const [sending, setSending] = useState(false);
+  const [action, setAction] = useState<T3Action>("Fix");
+  const [instructions, setInstructions] = useState("");
+  const [copy, setCopy] = useState<{ prompt: string; status: string } | null>(null);
+  const prompt = t3Prompt(pr, draft, action, instructions);
+  const count = draft.comments.length;
+  const contents = [
+    draft.summary.trim() && "summary",
+    count && `${count} line comment${count === 1 ? "" : "s"}`,
+  ].filter(Boolean).join(" and ");
+
+  return (
+    <Modal
+      opened title="Send review to T3 Code" size="lg" onClose={onClose}
+      withCloseButton={!sending} closeOnEscape={!sending} closeOnClickOutside={!sending}
+      onKeyDown={(e) => {
+        // Keep the review and navigation shortcuts behind the dialog inactive.
+        e.stopPropagation();
+        if (!(e.metaKey || e.ctrlKey) || e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        if (!e.repeat && !sending) sendButton.current?.click();
+      }}
+    >
+      <Stack gap="sm">
+        <Text size="sm">
+          Send your {contents} for <b>{pr.repo}#{pr.number}</b>. Your drafts stay here. This won’t submit a GitHub review.
+        </Text>
+        <Group align="end" gap="xs">
+          <Select disabled={sending} size="xs" label="Action" allowDeselect={false}
+            data={["Fix", "Investigate", "Fix and push"]} value={action} onChange={(v) => setAction(v as T3Action)} />
+          <Button variant="default" size="xs" onClick={async () => {
+            setCopy({ prompt, status: await copyPrompt(prompt) });
+          }}>
+            {copy?.prompt === prompt ? copy.status : "Copy prompt"}
+          </Button>
+        </Group>
+        <Textarea disabled={sending} size="xs" autosize minRows={2} maxRows={5}
+          label="Optional instructions" maxLength={20000}
+          value={instructions} onChange={(e) => setInstructions(e.currentTarget.value)} />
+        <T3Destination
+          pr={pr} draft={draft} action={action} instructions={instructions} sendButton={sendButton}
+          sending={sending} setSending={setSending}
+          onSent={(receipt) => {
+            onSent(receipt.threadId);
+            notifications.show({ position: "top-center", color: "teal", message: receipt.delivery === "queued" ? "Queued in T3 Code" : "Sent to T3 Code" });
+          }}
+        />
+      </Stack>
+    </Modal>
   );
 }

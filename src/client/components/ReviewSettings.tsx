@@ -219,7 +219,7 @@ export function ReviewSettings({
 
       <Switch
         label="Enable T3 Code integration"
-        description="Sending findings can start an agent turn in a local T3 project. Enabling this alone sends nothing. Direct sending requires the t3 CLI."
+        description="Sending a draft review can start an agent turn in a local T3 project. Enabling this alone sends nothing. Direct sending requires the t3 CLI."
         checked={config.t3Enabled === true}
         onChange={(e) => update({ ...config, t3Enabled: e.currentTarget.checked }, true)}
       />
