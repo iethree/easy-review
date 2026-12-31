@@ -3,6 +3,10 @@
 # arm64 and x64. The macOS zips and latest-mac.yml are what an installed app
 # checks for updates against; the .dmg, .AppImage and .deb files are for
 # people. The Mac runner packages the Linux app too (see scripts/desktop.ts).
+#
+# The macOS app is signed with a Developer ID and notarized once the "signing"
+# environment has its secrets; until then it is signed ad hoc. README.md,
+# "Developer ID and notarization", says how to set that up.
 
 name: Release
 
@@ -22,7 +26,10 @@ permissions:
 jobs:
   release:
     runs-on: blacksmith-6vcpu-macos-latest
-    timeout-minutes: 45
+    # Its secrets are only for main; see README.md.
+    environment: signing
+    # Signing and Apple's notary service can each take many minutes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -50,8 +57,69 @@ jobs:
         id: version
         run: echo "version=$(bun scripts/version.ts)" >> "$GITHUB_OUTPUT"
 
+      # All of the secrets or none: with only some, stop, rather than release
+      # an ad hoc build because one was lost or misspelled.
+      - name: Check whether signing is set up
+        id: signing
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 != '' }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD != '' }}
+          NOTARY_PRIVATE_KEY: ${{ secrets.NOTARY_PRIVATE_KEY != '' }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID != '' }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER != '' }}
+        run: |
+          missing=()
+          for name in DEVELOPER_ID_P12 P12_PASSWORD NOTARY_PRIVATE_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            [[ "${!name}" == true ]] || missing+=("$name")
+          done
+          if ((${#missing[@]} == 0)); then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif ((${#missing[@]} == 5)); then
+            echo "::notice title=Not signed::This release is signed ad hoc and isn't notarized. README.md, \"Developer ID and notarization\", says how to set up signing."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error title=Signing is only partly set up::Missing secrets: ${missing[*]}"
+            exit 1
+          fi
+
       - name: Build the app
-        run: bun scripts/desktop.ts --build --platform all --arch all --version "${{ steps.version.outputs.version }}"
+        if: steps.signing.outputs.ready != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bun scripts/desktop.ts --build --platform all --arch all --version "$VERSION"
+
+      # The only step that gets the secrets. electron-builder imports the
+      # certificate into a temporary keychain and deletes that when it is done.
+      - name: Build the app, signed and notarized
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CSC_LINK: ${{ secrets.DEVELOPER_ID_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          NOTARY_PRIVATE_KEY: ${{ secrets.NOTARY_PRIVATE_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          umask 077
+          private="$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")"
+          apple="$private/apple.keychain-db"
+          trap 'security delete-keychain "$apple" >/dev/null 2>&1 || true; rm -rf "$private"' EXIT
+
+          # Apple's Developer ID G2 intermediate, which links the certificate
+          # to Apple's root. Neither an exported .p12 nor electron-builder has
+          # it. It goes into a keychain of its own, that codesign also searches.
+          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$private/G2.cer"
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $private/G2.cer" |
+            shasum -a 256 --check --status
+          security create-keychain -p "" "$apple"
+          security import "$private/G2.cer" -k "$apple"
+          security list-keychains -d user | xargs security list-keychains -d user -s "$apple"
+
+          export APPLE_API_KEY="$private/key.p8"
+          printf '%s\n' "$NOTARY_PRIVATE_KEY" > "$APPLE_API_KEY"
+          unset NOTARY_PRIVATE_KEY
+          umask 022
+          bun scripts/desktop.ts --build --platform all --arch all --version "$VERSION"
 
       - name: Publish the release
         env:

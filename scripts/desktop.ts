@@ -9,6 +9,9 @@
  *   bun run desktop:build --platform linux   … for Linux instead (mac, linux or all)
  *   bun run desktop:build --platform all --arch all   … everything, as CI does
  *   bun run desktop:build --version 1.2.3    … stamped with this version (default: package.json's)
+ *   bun run desktop:build --sign             … with the macOS app signed with your Developer ID
+ *   bun run desktop:build --identity <sha1>  … with this Developer ID, if you have several
+ *   bun run desktop:build --notarize <profile>  … signed, and notarized with this notarytool profile
  *
  * A Mac can package for both systems: electron-builder downloads the tools it
  * needs to make an AppImage and a .deb. Linux can package only for Linux.
@@ -23,6 +26,8 @@
 
 import { $ } from "bun";
 import { cp, mkdir, rm } from "node:fs/promises";
+
+import { chooseNotary, developerIdentity, notarizeDmg, notaryEnv, verifyDownloads } from "./signing.ts";
 
 process.chdir(new URL("..", import.meta.url).pathname);
 
@@ -56,6 +61,21 @@ if (packaging && platforms.includes("mac") && process.platform !== "darwin") {
   console.error("  ✗ Only a Mac can package the macOS app. Use --platform linux.");
   process.exit(2);
 }
+
+for (const name of ["--identity", "--notarize"]) {
+  if (packaging && args.includes(name) && (option(name) ?? "--").startsWith("--")) {
+    console.error(`  ✗ ${name} needs a value`);
+    process.exit(2);
+  }
+}
+/**
+ * Whether to sign the macOS app with a Developer ID: one from your keychain,
+ * by its fingerprint, or the one that CSC_LINK (a .p12, as CI has it) or
+ * CSC_NAME (a keychain identity) points to. Otherwise it is signed ad hoc,
+ * which is enough on the Mac that built it.
+ */
+const fromKeychain = ["--sign", "--identity", "--notarize"].some((name) => args.includes(name));
+const signing = platforms.includes("mac") && (fromKeychain || !!process.env.CSC_LINK || !!process.env.CSC_NAME);
 
 const pkg = (await Bun.file("package.json").json()) as { version: string; description: string };
 const version = option("--version") ?? pkg.version;
@@ -117,6 +137,16 @@ if (!packaging) {
   process.exit(await proc.exited);
 }
 
+// Before the slow part, so a missing identity or credential fails at once.
+let identity: string | undefined;
+let notary: ReturnType<typeof chooseNotary>;
+if (signing) {
+  await step("signing identity", async () => {
+    if (fromKeychain) identity = await developerIdentity(option("--identity"));
+    notary = chooseNotary(option("--notarize"), process.env);
+  });
+}
+
 for (const platform of platforms) {
   for (const arch of arches) {
     const os = BUN_OS[platform];
@@ -156,12 +186,21 @@ const config = {
     icon: "desktop/icon.png",
     target: ["dmg", "zip"],
     darkModeSupport: true,
-    // Signed with the Developer ID that CSC_LINK (a .p12) or CSC_NAME (a
-    // keychain identity) points to; otherwise ad hoc, which is enough on the
-    // Mac that built it.
-    ...(process.env.CSC_LINK || process.env.CSC_NAME ? {} : { identity: "-" }),
+    // Without an identity here, electron-builder uses CSC_LINK or CSC_NAME.
+    ...(signing ? (identity ? { identity } : {}) : { identity: "-" }),
+    // Stop, rather than package an unsigned app, if the identity isn't there.
+    forceCodeSigning: signing,
+    // This also staples Apple's ticket to the app, before the downloads are
+    // made from it.
+    notarize: !!notary,
   },
-  dmg: { title: "easy-review" },
+  dmg: {
+    title: "easy-review",
+    sign: signing,
+    // Stapling changes the disk image after electron-builder has hashed it for
+    // latest-mac.yml. Updates only use the zip, so leave the image out.
+    writeUpdateInfo: false,
+  },
   linux: {
     // An AppImage runs on any distribution, as it is; a .deb installs on
     // Debian and Ubuntu, with a launcher, and (on Ubuntu 24.04 and later) the
@@ -199,8 +238,24 @@ await step(`app ${version} (${platforms.join(", ")}; ${arches.join(", ")})`, asy
   // architecture, so its latest-mac.yml lists them all. Publishing is CI's
   // job (.github/workflows/release.yml), never electron-builder's.
   const flags = [...platforms.map((p) => `--${p}`), ...arches.map((a) => `--${a}`)];
-  await $`node node_modules/electron-builder/cli.js ${flags} --publish never --config ${OUT}/electron-builder.json`.quiet();
+  await $`node node_modules/electron-builder/cli.js ${flags} --publish never --config ${OUT}/electron-builder.json`
+    .env(notaryEnv(notary, process.env))
+    .quiet();
 });
+
+if (signing) {
+  const downloads = arches.map((a) => {
+    const base = `dist/desktop/easy-review-${version}-${a}`;
+    return { dmg: `${base}.dmg`, zip: `${base}.zip` };
+  });
+  const credentials = notary;
+  if (credentials) {
+    await step("notarized disk images", () => Promise.all(downloads.map(({ dmg }) => notarizeDmg(dmg, credentials))));
+  }
+  await step(`verified ${notary ? "signatures and notarization" : "signatures (not notarized)"}`, async () => {
+    for (const download of downloads) await verifyDownloads(download, version, !!notary);
+  });
+}
 
 const arch = arches.includes(process.arch as Arch) ? (process.arch as Arch) : arches[0];
 if (here === "mac" && platforms.includes("mac")) {
