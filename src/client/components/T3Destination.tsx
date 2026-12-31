@@ -2,7 +2,7 @@ import { Button, Group, Select, Stack, Switch, Text, TextInput } from "@mantine/
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { matchThread, type Destination, type T3Project, type T3Receipt } from "../../shared/t3.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import type { T3Action, SelectedFinding } from "../../shared/t3Prompt.ts";
+import type { T3Action, T3Draft } from "../../shared/t3Prompt.ts";
 import { call } from "../hooks/useLocalReviews.ts";
 import { readPersisted } from "../persisted.ts";
 
@@ -13,10 +13,10 @@ function parseDestination(value: unknown): Destination | undefined {
   }
 }
 
-/** Mounted on demand so selecting and copying findings never requires the CLI. */
-export function T3Destination({ pr, selected, action, instructions, sendButton, sending, setSending, onSent }: {
+/** Discover threads only when the sidebar dialog opens. */
+export function T3Destination({ pr, draft, action, instructions, sendButton, sending, setSending, onSent }: {
   pr: PullRequest;
-  selected: SelectedFinding[];
+  draft: T3Draft;
   action: T3Action;
   instructions: string;
   sendButton: RefObject<HTMLButtonElement | null>;
@@ -24,7 +24,7 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
   setSending: (busy: boolean) => void;
   onSent: (receipt: T3Receipt) => void;
 }) {
-  const reviewId = selected[0]?.reviewId;
+  const { owner, name, number } = pr;
   const [newThread, setNewThread] = useState(false);
   const pending = useRef(false);
   const key = `easy-review.t3.destination.v1:${pr.repo.toLowerCase()}#${pr.number}`;
@@ -35,7 +35,7 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
       return null;
     }
   });
-  // A successful send closes the bar in this same event, before an effect can save it.
+  // A successful send closes the dialog in this same event, before an effect can save it.
   function remember(destination: Destination | null) {
     setSaved(destination);
     try {
@@ -57,7 +57,7 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
     setError("");
     setProject(null);
     call<T3Project>("/api/local/t3/threads", {
-      method: "POST", body: JSON.stringify({ reviewId, path: lookup.path }), signal: controller.signal,
+      method: "POST", body: JSON.stringify({ owner, name, number, path: lookup.path }), signal: controller.signal,
     }).then((result) => {
       if (controller.signal.aborted) return;
       setProject(result);
@@ -68,11 +68,11 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [reviewId, lookup]);
+  }, [owner, name, number, lookup]);
 
   const threadId = !newThread && project ? matchThread(project, saved) : null;
   const send = async () => {
-    if (pending.current || !project || !reviewId || (!newThread && !threadId)) return;
+    if (pending.current || !project || (!newThread && !threadId)) return;
     pending.current = true;
     setSending(true);
     setError("");
@@ -80,8 +80,7 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
       const receipt = await call<T3Receipt>("/api/local/t3/send", {
         method: "POST",
         body: JSON.stringify({
-          reviewId, headSha: pr.headSha, path: project.path, threadId, newThread,
-          action, instructions, keys: selected.map((s) => s.key),
+          owner, name, number, draft, path: project.path, threadId, newThread, action, instructions,
         }),
       });
       if (!receipt.threadId || !["queued", "started"].includes(receipt.delivery)) throw new Error("Delivery unconfirmed.");
@@ -97,8 +96,8 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
   };
   return (
     <Stack gap={6}>
-      <Group gap="xs">
-        <TextInput size="xs" style={{ flex: 1 }} aria-label="T3 project checkout" placeholder="T3 checkout path"
+      <Group gap="xs" align="end">
+        <TextInput size="xs" style={{ flex: 1 }} label="Project checkout" placeholder="T3 checkout path"
           value={path} disabled={loading || sending} onChange={(e) => { setPath(e.currentTarget.value); setProject(null); }} />
         <Button size="xs" variant="light" disabled={sending} loading={loading} onClick={() => setLookup({ path })}>
           {project ? "Refresh" : "Find threads"}
@@ -112,7 +111,7 @@ export function T3Destination({ pr, selected, action, instructions, sendButton, 
       {error && <Text size="xs" c="red" role="alert">{error} You can still copy the prompt.</Text>}
       {project && !newThread && (
         <Select disabled={sending}
-          aria-label="T3 thread" size="xs" searchable allowDeselect={false}
+          label="Thread" size="xs" searchable allowDeselect={false}
           placeholder={saved ? "Saved thread unavailable. Choose a thread" : "Choose a thread"}
           nothingFoundMessage="No matching threads"
           data={project.threads.map((t) => ({

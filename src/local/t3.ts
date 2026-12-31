@@ -2,16 +2,13 @@ import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
-import type { AiReviewJob } from "../shared/aiReview.ts";
 import type { T3Project, T3Receipt, T3Thread } from "../shared/t3.ts";
-import { splitReview } from "../shared/findings.ts";
-import { t3Prompt, type SelectedFinding } from "../shared/t3Prompt.ts";
+import { t3Prompt, type T3Draft, type T3Pull } from "../shared/t3Prompt.ts";
 import type { ReviewJobs } from "./jobs.ts";
 import { childEnv } from "./env.ts";
-import { findRemote, git } from "./git.ts";
+import { parseCloneMap } from "./config.ts";
+import { findLocalClone, findRemote, git } from "./git.ts";
 import { expandHome } from "./paths.ts";
-
-type Review = Pick<AiReviewJob, "owner" | "name" | "number" | "clonePath" | "cloneSource">;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -58,10 +55,11 @@ function runT3(args: string[], signal?: AbortSignal, message?: string): Promise<
 }
 
 /** Only look up an existing checkout. Never clone, register a project or fall back to cwd. */
-export async function discoverT3(review: Review, override: string, signal: AbortSignal): Promise<T3Project> {
-  const candidate = override.trim() || (review.cloneSource !== "managed" && review.clonePath);
+export async function discoverT3(pr: T3Pull, override: string, signal: AbortSignal, clones = ""): Promise<T3Project> {
+  signal.throwIfAborted();
+  const candidate = override.trim() || (await findLocalClone(pr.owner, pr.name, parseCloneMap(clones), signal))?.path;
   if (!candidate || !isAbsolute(expandHome(candidate))) throw new Error("Enter the absolute path of your T3 project checkout.");
-  const repo = `${review.owner}/${review.name}`;
+  const repo = `${pr.owner}/${pr.name}`;
   const path = await realpath(expandHome(candidate)).catch(() => null);
   signal.throwIfAborted();
   if (!path || !(await findRemote(path, repo))) throw new Error(`Choose a checkout with a GitHub remote for ${repo}.`);
@@ -69,53 +67,49 @@ export async function discoverT3(review: Review, override: string, signal: Abort
   const root = await git(["rev-parse", "--show-toplevel"], { cwd: path, timeoutMs: 5000 });
   if (root.trim() !== path) throw new Error("Choose the repository root for the T3 project.");
   const rows = await runT3(["list", "--project", path], signal);
-  return { path, threads: parseThreads(rows, repo, review.number) };
+  return { path, threads: parseThreads(rows, repo, pr.number) };
 }
 
 const uncertain = "Delivery unconfirmed.";
 
-/** Rebuild from stored reviews, never accepting a raw CLI command or arbitrary review text. */
+function validDraft(value: unknown): value is T3Draft {
+  if (!record(value) || typeof value.headSha !== "string" || !/^[a-f0-9]{40}$/i.test(value.headSha) ||
+      typeof value.summary !== "string" || !Array.isArray(value.comments) ||
+      (!value.summary.trim() && !value.comments.length)) return false;
+  return value.comments.every((c) => record(c) &&
+    typeof c.body === "string" && c.body.trim() &&
+    typeof c.path === "string" && c.path.trim() &&
+    (c.side === "LEFT" || c.side === "RIGHT") &&
+    typeof c.line === "number" && Number.isSafeInteger(c.line) && c.line > 0 &&
+    (c.startLine === undefined || (typeof c.startLine === "number" && Number.isSafeInteger(c.startLine) &&
+      c.startLine > 0 && c.startLine <= c.line)) && c.commitId === value.headSha);
+}
+
+/** The sidebar owns the draft. Build the prompt here from validated fields, never raw CLI arguments. */
 export async function sendT3(
-  jobs: Pick<ReviewJobs, "get" | "list" | "getConfig" | "currentHead">,
-  review: AiReviewJob,
+  jobs: Pick<ReviewJobs, "getConfig" | "currentHead">,
+  pr: T3Pull,
   input: unknown,
   signal: AbortSignal,
 ): Promise<T3Receipt> {
   if (!record(input)) throw new Error("Missing T3 request.");
-  const { path, keys, action, instructions, threadId, newThread } = input;
+  const { path, draft, action, instructions, threadId, newThread } = input;
   if (typeof path !== "string" || !path || typeof instructions !== "string" || instructions.length > 20000 ||
       (action !== "Fix" && action !== "Investigate" && action !== "Fix and push") ||
-      !Array.isArray(keys) || !keys.length || keys.length !== new Set(keys).size ||
       !(newThread === true && threadId === null || newThread === false && typeof threadId === "string" && threadId)) {
-    throw new Error("Choose findings, action and destination.");
+    throw new Error("Choose an action and destination.");
   }
-  const { owner, name, number, headSha } = review;
-  const repo = `${owner}/${name}`;
-  const stale = new Error("The review or PR has changed. Refresh and select current findings.");
-  if (!headSha || input.headSha !== headSha) throw stale;
-  const parsed = new Map<string, ReturnType<typeof splitReview>>();
-  const items: SelectedFinding[] = keys.map((key) => {
-    const match = typeof key === "string" ? /^([\w-]+):(\d+)$/.exec(key) : null;
-    if (!match?.[1]) throw stale;
-    const job = jobs.get(match[1]);
-    if (!job?.review || job.status !== "done" || job.headSha !== headSha || job.owner !== owner ||
-        job.name !== name || job.number !== number) throw stale;
-    const result = parsed.get(job.id) ?? splitReview(job.review);
-    parsed.set(job.id, result);
-    const finding = result.findings[Number(match[2])];
-    if (!finding) throw stale;
-    return { key, reviewId: job.id, reviewer: job.reviewerName, headSha, finding };
-  });
-  if (items[0]?.reviewId !== review.id) throw stale;
-  const prompt = t3Prompt({ repo, number, headSha, url: `https://github.com/${repo}/pull/${number}` }, items, action, instructions);
+  if (!validDraft(draft)) throw new Error("Provide a summary or comments on the current PR commit.");
+  const { headSha } = draft;
+  const prompt = t3Prompt(pr, draft, action, instructions);
   signal.throwIfAborted();
-  if (await jobs.currentHead(review) !== headSha) throw stale;
-  const project = await discoverT3(review, path, signal);
+  if (await jobs.currentHead(pr) !== headSha) throw new Error("The PR has changed. Refresh and check your draft.");
+  if (!jobs.getConfig().t3Enabled) throw new Error("T3 Code integration is disabled.");
+  const project = await discoverT3(pr, path, signal);
   if (project.path !== path) throw new Error("The checkout has moved. Refresh the destination.");
   let args: string[];
   if (newThread) {
     signal.throwIfAborted();
-    if (!/^[a-f0-9]{40}$/i.test(headSha)) throw stale;
     await git(["cat-file", "-e", `${headSha}^{commit}`], { cwd: path, timeoutMs: 5000 }).catch(() => {
       throw new Error("The reviewed commit is missing from this checkout. Fetch it before creating a worktree.");
     });
@@ -125,11 +119,6 @@ export async function sendT3(
       throw new Error("That thread is no longer in the project. Choose a destination again.");
     }
     args = ["send", threadId, "-"];
-  }
-  const latest = jobs.list().filter((r) => r.owner === owner && r.name === name && r.number === number);
-  for (const id of parsed.keys()) {
-    const job = jobs.get(id);
-    if (!job || latest.some((r) => r.reviewerId === job.reviewerId && r.createdAt > job.createdAt)) throw stale;
   }
   signal.throwIfAborted();
   if (!jobs.getConfig().t3Enabled) throw new Error("T3 Code integration is disabled.");

@@ -1238,6 +1238,7 @@ export function App() {
             <ReviewPane
               key={selected?.id ?? "none"}
               pr={selected?.target ? null : selected}
+              t3Jobs={ai.t3Enabled ? ai.jobs : null}
               ownPr={selected !== null && isOwn(selected)}
               reviewed={selected ? reviewed[selected.id] : undefined}
               onSubmit={handleSubmit}

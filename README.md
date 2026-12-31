@@ -52,15 +52,16 @@ In **Settings → Reviewers**, give each reviewer its own instructions, provider
 - Open **Reviews in progress** to check running jobs. Each finished review shows its verdict and findings, along with the model, duration, turns, and usage when available.
 - Use **Ask** to follow up on a finding while the review session and checkout are available. Use **Re-run** to review a newer commit.
 
-## Send findings to T3 Code
+## Send a draft review to T3 Code
 
 This integration is **off by default**. Turn it on in **Settings → AI review → Enable T3 Code integration**. Enabling it sends nothing. Direct sending requires a running T3 Code instance and the `t3` CLI on the easy-review server’s `PATH`.
 
-1. Select findings from one or more reviewer tabs for the current PR commit. Choose **Fix**, **Investigate**, or **Fix and push**, then add any instructions.
-2. **Copy prompt** works without the T3 CLI. To start an agent turn directly, click **Choose destination**. easy-review preselects a unique matching thread. You can choose another thread or checkout, or start a **New thread** in a worktree based on the reviewed commit. That commit must exist in the checkout.
-3. Click **Send to T3 Code** or press `⌘/Ctrl + Enter` in the handoff controls. Sending leaves your GitHub drafts untouched. If delivery is unconfirmed, check T3 before retrying.
+1. Open **Your review** with the clipboard icon. Write a summary, add line comments, or use **+** to bring in findings from any reviewer. Edit or remove anything you don’t want to send.
+2. Click **Send to T3 Code** in the sidebar. Choose **Fix**, **Investigate**, or **Fix and push** and add optional instructions. **Copy prompt** works without the T3 CLI.
+3. Check the destination. easy-review remembers your choice for the PR or preselects a unique matching thread. You can choose a different thread or checkout. **New thread** creates a worktree based on the reviewed commit, which must exist in that checkout.
+4. Click **Send to T3 Code** in the dialog or press `⌘/Ctrl + Enter`. This sends the edited summary and line comments, keeps your draft, and leaves GitHub review submission up to you. If delivery is unconfirmed, check T3 before retrying.
 
-Click **Sent to T3** to copy the thread ID. **T3 history** keeps references to the original reviews in this browser or desktop app. When the PR head changes, **Re-review** runs the same reviewers on the new commit, skipping work already in progress or completed for it. Switching the integration off prevents further sends and leaves existing turns running.
+**T3 history** records confirmed sends in this browser or desktop app. Click **Sent to T3** on a finding to copy the thread ID. When the PR head changes, **Re-review** can run the reviewers whose findings you included. Switching the integration off prevents further sends and leaves existing turns running.
 
 ## Desktop installation
 

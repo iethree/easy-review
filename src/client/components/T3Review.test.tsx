@@ -1,28 +1,52 @@
 import { MantineProvider } from "@mantine/core";
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import { T3Review, useT3Picker } from "./T3Review.tsx";
+import { SendReviewToT3 } from "./T3Review.tsx";
+import { ReviewPane } from "./ReviewPane.tsx";
 
-function Card() {
-  const finding = { title: "Check", body: "", severity: "nit" as const };
-  const picker = useT3Picker("id", [finding]);
-  return <>{picker?.bulk}{picker?.checkbox(finding, 0)}</>;
-}
+const pr = { id: "sidebar-pr", headSha: "current", number: 42 } as PullRequest;
 
-test("disabled and stale reviews have no T3 controls", () => {
-  const render = (headSha: string | null) => renderToStaticMarkup(
+function sidebar(enabled: boolean, ownPr = false) {
+  return renderToStaticMarkup(
     <MantineProvider>
-      {headSha === null ? <Card /> : (
-        <T3Review jobs={[]} rerun={async () => {}} pr={{ headSha: "current" } as PullRequest}
-          reviews={[{ id: "id", headSha, status: "done" } as AiReviewSummary]}>
-          <Card />
-        </T3Review>
-      )}
+      <ReviewPane pr={pr} t3Jobs={enabled ? [] : null} ownPr={ownPr} reviewed={undefined}
+        onSubmit={async () => {}} onClose={() => {}} />
     </MantineProvider>,
   );
-  expect(render(null)).not.toContain("Select for T3");
-  expect(render("old")).not.toContain("Select for T3");
-  expect(render("current")).toContain("Select for T3: Check");
+}
+
+test("the optional sidebar action works alongside GitHub actions, including on an own PR with no AI jobs", () => {
+  expect(sidebar(false)).not.toContain("Send to T3 Code");
+  const html = sidebar(true);
+  for (const label of ["Comment", "Request changes", "Approve", "Send to T3 Code"]) expect(html).toContain(label);
+  const mine = sidebar(true, true);
+  expect(mine).not.toContain("Request changes");
+  expect(mine).toContain("Send to T3 Code");
+});
+
+test("a draft needs content and current line locations", () => {
+  const blocked = (summary: string, commitId?: string) => {
+    const html = renderToStaticMarkup(
+      <MantineProvider>
+        <SendReviewToT3
+          pr={pr}
+          assembly={{ summary, added: {} }}
+          jobs={[]}
+          disabled={false}
+          disarmApproval={() => {}}
+          drafts={commitId ? [{
+            id: "comment", createdAt: "", path: "file.ts", line: 2, side: "RIGHT", body: "Check this", commitId,
+          }] : []}
+        />
+      </MantineProvider>,
+    );
+    const label = html.indexOf("Send to T3 Code");
+    expect(label).toBeGreaterThan(0);
+    return html.slice(html.lastIndexOf("<button", label), label).includes("disabled");
+  };
+  expect(blocked("  ")).toBe(true);
+  expect(blocked("My summary")).toBe(false);
+  expect(blocked("", "current")).toBe(false);
+  expect(blocked("My summary", "old")).toBe(true);
 });

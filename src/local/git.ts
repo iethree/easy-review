@@ -127,16 +127,13 @@ export interface ResolvedClone {
   source: CloneSource;
 }
 
-/**
- * 1. a path you configured, 2. an existing clone in a usual place, 3. a clone
- * of our own under ~/.easy-review/repos (blobless, so the first one is quick).
- */
-export async function resolveClone(
+/** Look for an existing checkout without cloning or changing anything. */
+export async function findLocalClone(
   owner: string,
   name: string,
   configured: Map<string, string>,
-  onPhase: (phase: string) => void,
-): Promise<ResolvedClone> {
+  signal?: AbortSignal,
+): Promise<ResolvedClone | null> {
   const repo = `${owner}/${name}`.toLowerCase();
 
   const explicit = configured.get(repo);
@@ -152,11 +149,29 @@ export async function resolveClone(
   }
 
   for (const path of candidateClonePaths(owner, name)) {
+    signal?.throwIfAborted();
     if (!(await isGitDir(path))) continue;
     const remote = await findRemote(path, repo);
     if (remote) return { path, remote, source: "detected" };
   }
 
+  return null;
+}
+
+/**
+ * 1. a path you configured, 2. an existing clone in a usual place, 3. a clone
+ * of our own under ~/.easy-review/repos (blobless, so the first one is quick).
+ */
+export async function resolveClone(
+  owner: string,
+  name: string,
+  configured: Map<string, string>,
+  onPhase: (phase: string) => void,
+): Promise<ResolvedClone> {
+  const local = await findLocalClone(owner, name, configured);
+  if (local) return local;
+
+  const repo = `${owner}/${name}`.toLowerCase();
   const managed = join(localPaths().repos, owner, name);
   if (!(await isGitDir(managed))) {
     onPhase(`Cloning ${repo} (first review of this repository)`);
