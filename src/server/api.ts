@@ -7,6 +7,7 @@
 
 import { parseDiff } from "../shared/diff.ts";
 import { isGitHubImage, TOKEN_HOSTS } from "../shared/githubImage.ts";
+import { MERGE_METHODS, type MergeRequest } from "../shared/merge.ts";
 import type {
   CheckContext,
   Conversation,
@@ -140,10 +141,24 @@ export function createApi({ getToken }: ApiOptions) {
       if (path === "/api/review" && request.method === "POST") {
         return await handleSubmitReview(gh, request);
       }
+      if (path === "/api/mergeability" && request.method === "GET") {
+        const owner = url.searchParams.get("owner") ?? "";
+        const name = url.searchParams.get("name") ?? "";
+        const number = Number(url.searchParams.get("number"));
+        if (!NAME_PART.test(owner) || !NAME_PART.test(name) || !Number.isInteger(number) || number <= 0) {
+          return fail("owner, name and a positive number are required", 400);
+        }
+        // Never cached: a check or a review can change it at any moment.
+        const result = await gh.fetchMergeability(owner, name, number);
+        return result ? json(result) : fail(`${owner}/${name} has no pull request #${number}`, 404);
+      }
+      if (path === "/api/merge" && request.method === "POST") {
+        return await handleMerge(gh, request);
+      }
     } catch (err) {
       if (err instanceof GitHubError) {
         // Pass through statuses the client can act on; anything else is upstream.
-        const passthrough = new Set([401, 403, 404, 413, 422]);
+        const passthrough = new Set([401, 403, 404, 405, 409, 413, 422]);
         return fail(err.message, passthrough.has(err.status) ? err.status : 502);
       }
       return fail(err instanceof Error ? err.message : "Unexpected server error", 500);
@@ -389,6 +404,43 @@ export function createApi({ getToken }: ApiOptions) {
     reviewedCache.clear();
     conversationCache.clear();
     return json({ ok: true, state: result.state, url: result.html_url });
+  }
+
+  async function handleMerge(gh: GitHubClient, request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => null)) as MergeRequest | null;
+    if (!body) return fail("Expected a JSON body", 400);
+
+    const { owner, name, number, method, headSha } = body;
+    if (
+      typeof owner !== "string" ||
+      typeof name !== "string" ||
+      !NAME_PART.test(owner) ||
+      !NAME_PART.test(name) ||
+      !Number.isInteger(number) ||
+      number <= 0 ||
+      !MERGE_METHODS.includes(method) ||
+      typeof headSha !== "string" ||
+      !SHA.test(headSha)
+    ) {
+      return fail("owner, name, number, a merge method and the head commit are required", 400);
+    }
+
+    // Asked again here, not left to GitHub: its API lets an admin merge past
+    // requirements that aren't met, which this button must never do.
+    const now = await gh.fetchMergeability(owner, name, number);
+    if (!now) return fail(`${owner}/${name} has no pull request #${number}`, 404);
+    if (now.blocker) return fail(`${now.blocker}.`, 409);
+    if (now.headSha !== headSha) {
+      return fail("New commits were pushed since you loaded this pull request. Refresh to see them first.", 409);
+    }
+    if (!now.methods.includes(method)) return fail("The repository doesn't allow merging that way.", 409);
+
+    const { sha } = await gh.mergePullRequest(owner, name, number, method, headSha);
+    // It's no longer open, so every cached list is stale.
+    listCache.clear();
+    reviewedCache.clear();
+    conversationCache.clear();
+    return json({ ok: true, sha });
   }
 
   return { handle };

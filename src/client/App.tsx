@@ -29,8 +29,9 @@ import { describeTarget, isActive, prKey, reviewKey, type AiReviewSummary } from
 import { inReviewerOrder } from "../shared/reviewerOrder.ts";
 import { leadingEmoji, startsWithPositiveEmoji } from "../shared/approval.ts";
 import { matchesQuery, parseQuery, upsertToken } from "../shared/filter.ts";
+import { MERGE_LABEL, type MergeMethod } from "../shared/merge.ts";
 import type { PullRequest, ReviewEvent, ReviewVerdict } from "../shared/types.ts";
-import { EVENT_LABEL, submitReview } from "./api.ts";
+import { EVENT_LABEL, mergePullRequest, submitReview } from "./api.ts";
 import { notifyDesktop, useDesktopCommands, useNotificationClicks } from "./desktop.ts";
 import { getDrafts, removeDrafts, reviewCommit } from "./drafts.ts";
 import { ListFilter, type SortKey } from "./components/ListFilter.tsx";
@@ -59,7 +60,7 @@ import { isHidden, neighbourAfterRemoving, splitHidden } from "./hidden.ts";
 import { actionForKey, type Pane } from "./keymap.ts";
 import { anyString, KEYS, oneOf } from "./persisted.ts";
 import { parsePreviewTab, resolveTab, reviewTab, tabOrder } from "./previewTabs.ts";
-import { isReviewed } from "./reviewMeta.ts";
+import { isReviewed, PR_STATE } from "./reviewMeta.ts";
 import { rowKey, rowName, targetRows } from "./reviewRows.ts";
 import { clearReRequested, EVENT_COLOR, locksReview, reviewEvents, type SessionReviews } from "./sessionReviews.ts";
 
@@ -168,6 +169,8 @@ export function App() {
   const [pickFor, setPickFor] = useState<PullRequest | null>(null);
   const [sessionReviews, setSessionReviews] = useState<SessionReviews>({});
   const reviewed = useMemo(() => reviewEvents(sessionReviews), [sessionReviews]);
+  /** Merged from here: their rows stay until a refresh, with nothing left to do on them. */
+  const [merged, setMerged] = useState<ReadonlySet<string>>(new Set());
   // A pull request back in a queue fetched after your review was re-requested: unlock it.
   useEffect(() => {
     if (data) setSessionReviews((prev) => clearReRequested(prev, data));
@@ -317,7 +320,10 @@ export function App() {
   // A pull request that has been merged or closed can't be reviewed again.
   // A diff or a repository has no pull request to approve, comment on or hide.
   const canReviewSelected =
-    selected !== null && !selected.target && (!isReviewed(selected) || selected.state === "OPEN");
+    selected !== null &&
+    !selected.target &&
+    !merged.has(selected.id) &&
+    (!isReviewed(selected) || selected.state === "OPEN");
 
   const changesOpen = changesFor !== null && changesFor === selectedKey;
   const approveOpen = approveFor !== null && approveFor === selectedKey;
@@ -353,8 +359,12 @@ export function App() {
   /** Whether a row may be approved: an open pull request, not yours, not approved or changed already. */
   const canApprove = useCallback(
     (pr: PullRequest) =>
-      !pr.target && (!isReviewed(pr) || pr.state === "OPEN") && !locksReview(reviewed[pr.id]) && !isOwn(pr),
-    [reviewed, isOwn],
+      !pr.target &&
+      !merged.has(pr.id) &&
+      (!isReviewed(pr) || pr.state === "OPEN") &&
+      !locksReview(reviewed[pr.id]) &&
+      !isOwn(pr),
+    [reviewed, merged, isOwn],
   );
   const listApprove = useMemo(() => ({ can: canApprove, ask: askApprove }), [canApprove, askApprove]);
 
@@ -712,6 +722,32 @@ export function App() {
     }
   }, []);
 
+  const handleMerge = useCallback(async (pr: PullRequest, method: MergeMethod) => {
+    try {
+      await mergePullRequest({ owner: pr.owner, name: pr.name, number: pr.number, method, headSha: pr.headSha });
+    } catch (err) {
+      notifications.show({
+        color: "red",
+        title: "Merge failed",
+        message: err instanceof Error ? err.message : "Unknown error",
+        autoClose: 7000,
+      });
+      throw err;
+    }
+    setMerged((prev) => new Set(prev).add(pr.id));
+    if (historyRef.current.pullRequests.length > 0) historyRef.current.refresh();
+    notifications.show({
+      color: PR_STATE.MERGED.color,
+      title: `Merged · ${pr.repo}#${pr.number}`,
+      message: (
+        <Text component="a" href={pr.url} target="_blank" size="xs" c="dimmed" td="underline">
+          {MERGE_LABEL[method].short} into {pr.baseRef} — view on GitHub
+        </Text>
+      ),
+      autoClose: 4000,
+    });
+  }, []);
+
   /* ---------------------------------------------------------------------- */
   /* Keyboard                                                               */
   /* ---------------------------------------------------------------------- */
@@ -971,6 +1007,7 @@ export function App() {
       fetchedAt={mine.data?.fetchedAt ?? null}
       selectedId={selectedKey}
       reviewed={reviewed}
+      merged={merged}
       onSelect={select}
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setMineQuery("")}
@@ -989,6 +1026,7 @@ export function App() {
       fetchedAt={data?.fetchedAt ?? null}
       selectedId={selectedKey}
       reviewed={reviewed}
+      merged={merged}
       onSelect={select}
       onFilterAuthor={filterByAuthor}
       onClearFilter={() => setQuery("")}
@@ -1211,6 +1249,8 @@ export function App() {
                 pr={selected}
                 reviewed={selected ? reviewed[selected.id] : undefined}
                 onSubmit={handleSubmit}
+                merged={selected !== null && merged.has(selected.id)}
+                onMerge={handleMerge}
                 changesOpen={changesOpen}
                 onChangesOpenChange={setChangesOpen}
                 approveOpen={approveOpen}

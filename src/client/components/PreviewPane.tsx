@@ -24,6 +24,7 @@ import {
 import { useCallback, useDeferredValue, useMemo, type RefObject } from "react";
 import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";
+import type { MergeMethod } from "../../shared/merge.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { useDiff } from "../hooks/diffStore.ts";
 import type { FileSource } from "../hooks/fileStore.ts";
@@ -43,6 +44,7 @@ import { DiffView } from "./DiffView.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { FindBar } from "./FindBar.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { MergeButton } from "./MergeButton.tsx";
 import { PrDescription } from "./PrDescription.tsx";
 import { ReviewActions } from "./ReviewActions.tsx";
 import { T3Review } from "./T3Review.tsx";
@@ -53,6 +55,9 @@ interface Props {
   /** Set once this pull request has been reviewed in this session. */
   reviewed: ReviewEvent | undefined;
   onSubmit: (pr: PullRequest, event: ReviewEvent, body?: string) => Promise<void>;
+  /** Merged from here this session: nothing left to review or merge. */
+  merged: boolean;
+  onMerge: (pr: PullRequest, method: MergeMethod) => Promise<void>;
   changesOpen: boolean;
   onChangesOpenChange: (open: boolean) => void;
   approveOpen: boolean;
@@ -284,6 +289,8 @@ function Header({
   pr,
   reviewed,
   onSubmit,
+  merged,
+  onMerge,
   changesOpen,
   onChangesOpenChange,
   approveOpen,
@@ -296,10 +303,10 @@ function Header({
 }: Props & { pr: PullRequest }) {
   const history = isReviewed(pr) ? pr : null;
   const verdict = history ? VERDICT[history.verdict] : null;
-  const state = history ? PR_STATE[history.state] : null;
+  const state = history ? PR_STATE[merged ? "MERGED" : history.state] : null;
   const StateIcon = state?.Icon;
   // Re-reviewing makes sense while the pull request is still open; a diff or a repository has nothing to review on GitHub.
-  const canReview = !pr.target && (!history || history.state === "OPEN");
+  const canReview = !pr.target && !merged && (!history || history.state === "OPEN");
 
   return (
     <div className="er-pane-head">
@@ -349,6 +356,12 @@ function Header({
               onApproveOpenChange={onApproveOpenChange}
               ownPr={viewer !== null && pr.author.toLowerCase() === viewer.toLowerCase()}
             />
+          )}
+          {canReview && <MergeButton key={`merge:${pr.id}`} pr={pr} reviewed={reviewed} onMerge={onMerge} />}
+          {merged && (
+            <Badge color={PR_STATE.MERGED.color} variant="light" leftSection={<PR_STATE.MERGED.Icon size={12} />}>
+              {PR_STATE.MERGED.label}
+            </Badge>
           )}
           <Tooltip label={history ? "Open your review on GitHub" : "Open on GitHub (g)"}>
             <ActionIcon

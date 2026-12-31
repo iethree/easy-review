@@ -28,6 +28,7 @@ Press `/` to filter by title, author, repository, or PR number. Try `repo:relay 
 1. Open **Diff** to read the code alongside GitHub comments and AI findings. Expand unchanged lines for context.
 2. Write a line comment or click **+** on a finding you agree with. If GitHub can’t anchor the finding to the diff, easy-review adds it to the summary.
 3. Click the clipboard icon to open **Your review**. Edit the drafts, then choose **Comment**, **Request changes**, or **Approve**. Drafts stay local until you submit. On your own PRs, you can leave a comment.
+4. When a PR meets all of its merge requirements and you can push to the repository, **Merge** appears beside the review buttons. It squashes by default; the confirmation offers whichever other methods the repository allows. Branches with a merge queue are still merged on GitHub.
 
 ### Keyboard shortcuts
 

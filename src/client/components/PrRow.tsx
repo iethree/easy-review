@@ -5,6 +5,7 @@ import { isActive, prKey, type AiReviewSummary } from "../../shared/aiReview.ts"
 import type { AiVerdict } from "../../shared/findings.ts";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { rowName } from "../reviewRows.ts";
+import { PR_STATE } from "../reviewMeta.ts";
 import { reviewStanding } from "../reviewStanding.ts";
 import { EVENT_COLOR } from "../sessionReviews.ts";
 import { updatedSinceYourReview } from "../sinceReview.ts";
@@ -25,6 +26,8 @@ interface Props {
   pr: PullRequest;
   selected: boolean;
   reviewed: ReviewEvent | undefined;
+  /** Merged from here this session; the row stays until the list is refreshed. */
+  merged?: boolean;
   onSelect: (pr: PullRequest) => void;
   /** Clicking the author narrows the queue to just their pull requests. */
   onFilterAuthor: (login: string) => void;
@@ -52,6 +55,7 @@ export const PrRow = memo(function PrRow({
   pr,
   selected,
   reviewed,
+  merged = false,
   onSelect,
   onFilterAuthor,
   showRepo,
@@ -84,6 +88,11 @@ export const PrRow = memo(function PrRow({
             </Tooltip>
           )}
           <span className="er-title">{pr.title}</span>
+          {merged && (
+            <Badge size="xs" color={PR_STATE.MERGED.color} variant="filled" style={{ flex: "none" }}>
+              merged
+            </Badge>
+          )}
           {reviewed && (
             <Badge
               size="xs"
