@@ -4,8 +4,8 @@
 # checks for updates against; the .dmg, .AppImage and .deb files are for
 # people. The Mac runner packages the Linux app too (see scripts/desktop.ts).
 #
-# The macOS app is signed with a Developer ID and notarized once the "signing"
-# environment has its secrets; until then it is signed ad hoc. README.md,
+# The macOS app is signed with a Developer ID and notarized once this repository
+# can read the signing secrets; until then it is signed ad hoc. README.md,
 # "Developer ID and notarization", says how to set that up.
 
 name: Release
@@ -26,8 +26,6 @@ permissions:
 jobs:
   release:
     runs-on: blacksmith-6vcpu-macos-latest
-    # Its secrets are only for main; see README.md.
-    environment: signing
     # Signing and Apple's notary service can each take many minutes.
     timeout-minutes: 90
     steps:

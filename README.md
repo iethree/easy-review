@@ -114,16 +114,15 @@ bun run desktop:build --notarize easy-review    # Signed and notarized; uploads 
 
 To sign releases on GitHub:
 
-1. In **Settings → Environments**, create or open `signing`. Under **Deployment branches and tags**, allow only `main`. Do this before adding secrets.
-2. In Keychain Access, export only the Developer ID Application identity, with its private key, as a password-protected `.p12`. In App Store Connect, create a team API key and save its `.p8`. Keep both outside the repository.
-3. Run these from the repository and enter the values they ask for:
+1. In Keychain Access, export only the Developer ID Application identity, with its private key, as a password-protected `.p12`. In App Store Connect, create a team API key and save its `.p8`. Keep both outside the repository.
+2. Run these from the repository and enter the values they ask for. Organization secrets with the same names also work, if this repository has access to them.
 
    ```sh
-   base64 -i /path/to/easy-review.p12 | gh secret set DEVELOPER_ID_P12 --env signing
-   gh secret set P12_PASSWORD --env signing
-   gh secret set NOTARY_PRIVATE_KEY --env signing < /path/to/AuthKey.p8
-   gh secret set NOTARY_KEY_ID --env signing
-   gh secret set NOTARY_ISSUER --env signing
+   base64 -i /path/to/easy-review.p12 | gh secret set DEVELOPER_ID_P12
+   gh secret set P12_PASSWORD
+   gh secret set NOTARY_PRIVATE_KEY < /path/to/AuthKey.p8
+   gh secret set NOTARY_KEY_ID
+   gh secret set NOTARY_ISSUER
    ```
 
 With none of these secrets, releases are signed ad hoc and the workflow says so. With only some of them, or if a check fails, the release stops.
