@@ -551,6 +551,7 @@ export function App() {
     () => ({
       available: ai.available,
       t3Enabled: ai.t3Enabled,
+      kbanEnabled: ai.kbanEnabled,
       jobs: ai.jobs,
       followUp: async (pr, ids) => {
         await ai.start(pr, ids, { t3Head: pr.headSha, adhoc: askedPulls.some((asked) => asked.id === pr.id) });
@@ -571,7 +572,7 @@ export function App() {
         openSettings("reviewers");
       },
     }),
-    [ai.available, ai.t3Enabled, ai.jobs, ai.start, askedPulls, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
+    [ai.available, ai.t3Enabled, ai.kbanEnabled, ai.jobs, ai.start, askedPulls, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
   );
 
   /** From a row's context menu: start it where it is, without opening it. */

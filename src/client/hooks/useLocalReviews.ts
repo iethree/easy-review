@@ -32,6 +32,8 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return json;
 }
 
+type Integrations = Pick<AiReviewConfig, "t3Enabled" | "kbanEnabled">;
+
 const FAST = 1_500;
 const SLOW = 30_000;
 
@@ -43,11 +45,13 @@ const SLOW = 30_000;
 export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   const [status, setStatus] = useState<LocalStatus | null>(null);
   const [t3Enabled, setT3Enabled] = useState(false);
+  const [kbanEnabled, setKbanEnabled] = useState(false);
   const configVersion = useRef(0);
   useEffect(() => {
-    const changed = (enabled: boolean) => {
+    const changed = (config: Partial<Integrations>) => {
       configVersion.current++;
-      setT3Enabled(enabled);
+      if (config.t3Enabled !== undefined) setT3Enabled(config.t3Enabled);
+      if (config.kbanEnabled !== undefined) setKbanEnabled(config.kbanEnabled);
     };
     configListeners.add(changed);
     return () => { configListeners.delete(changed); };
@@ -76,11 +80,17 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
   const refresh = useCallback(async () => {
     // Reuse the ordinary review refresh to pick up changes from other windows.
     const version = ++configVersion.current;
-    const result = await call<{ jobs: AiReviewSummary[]; t3Enabled: boolean }>("/api/local/reviews").catch((error) => {
-      if (version === configVersion.current) setT3Enabled(false);
+    const result = await call<{ jobs: AiReviewSummary[] } & Integrations>("/api/local/reviews").catch((error) => {
+      if (version === configVersion.current) {
+        setT3Enabled(false);
+        setKbanEnabled(false);
+      }
       throw error;
     });
-    if (version === configVersion.current) setT3Enabled(result.t3Enabled === true);
+    if (version === configVersion.current) {
+      setT3Enabled(result.t3Enabled === true);
+      setKbanEnabled(result.kbanEnabled === true);
+    }
     const next = result.jobs;
     const before = previous.current;
     const after = new Map<string, AiReviewSummary>();
@@ -184,6 +194,7 @@ export function useLocalReviews(onFinished: (job: AiReviewSummary) => void) {
     /** The server has reported its status (the CLIs may still be missing). */
     supported,
     t3Enabled,
+    kbanEnabled,
     status,
     jobs,
     byPr,
@@ -272,9 +283,9 @@ export function useReviewDetail(summary: AiReviewSummary | undefined) {
  * waits for that one's save, rather than loading what it replaces.
  */
 let lastSave: Promise<unknown> = Promise.resolve();
-const configListeners = new Set<(enabled: boolean) => void>();
-function notifyConfig(enabled: boolean) {
-  for (const listener of configListeners) listener(enabled);
+const configListeners = new Set<(config: Partial<Integrations>) => void>();
+function notifyConfig(config: Partial<Integrations>) {
+  for (const listener of configListeners) listener(config);
 }
 
 export function useLocalConfig(enabled: boolean) {
@@ -298,17 +309,18 @@ export function useLocalConfig(enabled: boolean) {
     const next = pending.current;
     if (!next) return;
     pending.current = null;
-    if (!next.t3Enabled) notifyConfig(false);
+    // Hide disabled actions immediately. Only enable them after a successful save.
+    notifyConfig({ t3Enabled: next.t3Enabled ? undefined : false, kbanEnabled: next.kbanEnabled ? undefined : false });
     // Serialize saves so an earlier edit cannot race a switch-off.
     const save = lastSave.catch(() => {}).then(() =>
       call<AiReviewConfig>("/api/local/config", { method: "PUT", body: JSON.stringify(next) }),
     );
     lastSave = save;
     save.then((saved) => {
-      if (lastSave === save) notifyConfig(saved.t3Enabled === true);
+      if (lastSave === save) notifyConfig(saved);
       if (!pending.current) setSaving("saved");
     }).catch(() => {
-      if (lastSave === save) notifyConfig(false);
+      if (lastSave === save) notifyConfig({ t3Enabled: false, kbanEnabled: false });
       setSaving("error");
     });
   }, []);

@@ -46,6 +46,7 @@ interface Props {
    */
   pr: PullRequest | null;
   job: AiReviewSummary;
+  kbanEnabled: boolean;
   /** Run this reviewer again. */
   onStart: () => void;
   onCancel: (id: string) => void;
@@ -87,7 +88,7 @@ export function useTick(active: boolean) {
   }, [active]);
 }
 
-export function AiReviewPanel({ pr, job, onStart, onCancel, onRemove, onFindingAdded, onAsk, onQuestion }: Props) {
+export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemove, onFindingAdded, onAsk, onQuestion }: Props) {
   const detail = useReviewDetail(job);
   // The prose, and the findings block the review ends with, apart.
   const review = useMemo(() => (detail?.review ? splitReview(detail.review) : null), [detail?.review]);
@@ -242,6 +243,7 @@ export function AiReviewPanel({ pr, job, onStart, onCancel, onRemove, onFindingA
                 pr={pr}
                 review={{ id: job.id, headSha: job.headSha }}
                 findings={review.findings}
+                kbanEnabled={kbanEnabled}
                 onAdded={() => onFindingAdded?.()}
                 onAsk={ask}
               />

@@ -15,6 +15,7 @@ import {
   type LocalStatus,
 } from "../shared/aiReview.ts";
 import { detectCli, reviewSystemPrompt } from "./claude.ts";
+import { createKbanCard, kbanBoard, reviewCard } from "./kban.ts";
 import { discoverT3, sendT3 } from "./t3.ts";
 import { modelList } from "./models.ts";
 import { ClaudeLogin } from "./claudeLogin.ts";
@@ -195,7 +196,10 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
       if (parts[0] === "reviews") {
         const id = parts[1];
 
-        if (!id && method === "GET") return json({ jobs: jobs.list(), t3Enabled: jobs.getConfig().t3Enabled });
+        if (!id && method === "GET") {
+          const { t3Enabled, kbanEnabled } = jobs.getConfig();
+          return json({ jobs: jobs.list(), t3Enabled, kbanEnabled });
+        }
 
         if (!id && method === "POST") {
           const input = (await request.json().catch(() => null)) as {
@@ -259,6 +263,25 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           if (!job) return fail("No such review", 404);
 
           if (!parts[2] && method === "GET") return json({ ...job, resumeCommand: resumeCommand(job) });
+          if (parts[2] === "kban" && !parts[3] && (method === "GET" || method === "POST")) {
+            const enabled = () => jobs.getConfig().kbanEnabled;
+            if (!enabled()) return fail("kban integration is disabled.", 403);
+            if (method === "GET") return json({ project: (await kbanBoard(job))?.id ?? null });
+            const card = reviewCard(job);
+            if (!card) return fail("This review has no findings to send.", 400);
+            const key = `kban:${id}`;
+            if (sending.has(key)) return fail("Already sending this review to kban.", 409);
+            sending.add(key);
+            try {
+              const input = await request.json().catch(() => null) as { project?: unknown } | null;
+              const board = await kbanBoard(job);
+              if (!board || board.id !== input?.project) return fail("The .kban link changed. Reopen the review.", 409);
+              if (!enabled()) return fail("kban integration is disabled.", 403);
+              return json(await createKbanCard(board, card, request.signal, enabled), 201);
+            } finally {
+              sending.delete(key);
+            }
+          }
           if (parts[2] === "screenshots" && parts[3] && !parts[4] && method === "GET") {
             const file = await screenshotFile(id, decodeURIComponent(parts[3]));
             if (!file) return fail("No such screenshot", 404);

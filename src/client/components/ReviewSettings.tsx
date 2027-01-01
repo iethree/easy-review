@@ -224,6 +224,13 @@ export function ReviewSettings({
         onChange={(e) => update({ ...config, t3Enabled: e.currentTarget.checked }, true)}
       />
 
+      <Switch
+        label="Enable kban integration"
+        description="Show Send to kban for projects with a local .kban file. Only clicking Send shares the review’s findings with the linked board."
+        checked={config.kbanEnabled === true}
+        onChange={(e) => update({ ...config, kbanEnabled: e.currentTarget.checked }, true)}
+      />
+
       <Textarea
         size="xs"
         label="Local clones (optional)"

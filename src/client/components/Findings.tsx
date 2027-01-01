@@ -5,6 +5,7 @@ import { peek } from "../hooks/diffStore.ts";
 import { placeFinding, summaryItem, type Finding, type FindingSeverity } from "../../shared/findings.ts";
 import type { PullRequest } from "../../shared/types.ts";
 import { SentMarker } from "./T3Review.tsx";
+import { SendToKban } from "./SendToKban.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { AddButton, AskButton } from "./ProseReview.tsx";
 
@@ -20,6 +21,7 @@ interface Props {
   pr: PullRequest | null;
   review: { id: string; headSha: string };
   findings: Finding[];
+  kbanEnabled: boolean;
   /** Something went into the review: show it. */
   onAdded: () => void;
   /** Ask Claude about a finding; absent when its session can't be continued. */
@@ -31,7 +33,7 @@ interface Props {
  * one puts it on its lines in the diff — with its suggested change, which the
  * author can apply — when it can, and in the summary when not.
  */
-export function Findings({ pr, review, findings, onAdded, onAsk }: Props) {
+export function Findings({ pr, review, findings, kbanEnabled, onAdded, onAsk }: Props) {
   const added = useAdded(pr?.id);
   const isAdded = (i: number) => added.has(findingKey(review.id, i));
   const remaining = findings.map((_, i) => i).filter((i) => !isAdded(i));
@@ -60,11 +62,14 @@ export function Findings({ pr, review, findings, onAdded, onAsk }: Props) {
         <Text size="xs" fw={700} tt="uppercase" c="dimmed" style={{ letterSpacing: 0.4 }}>
           Findings · {findings.length}
         </Text>
-        {pr && remaining.length > 1 && (
-          <Button size="compact-xs" variant="subtle" leftSection={<IconPlus size={12} />} onClick={() => add(remaining)}>
-            Add all to review
-          </Button>
-        )}
+        <Group gap="xs">
+          {kbanEnabled && findings.length > 0 && <SendToKban reviewId={review.id} count={findings.length} />}
+          {pr && remaining.length > 1 && (
+            <Button size="compact-xs" variant="subtle" leftSection={<IconPlus size={12} />} onClick={() => add(remaining)}>
+              Add all to review
+            </Button>
+          )}
+        </Group>
       </Group>
       {findings.map((finding, i) => {
         const severity = SEVERITY[finding.severity];

@@ -89,6 +89,8 @@ export interface AiReviewConfig {
   yolo: boolean;
   /** Explicit opt-in to sending findings to a local T3 Code project. */
   t3Enabled: boolean;
+  /** Allow sending a completed review's findings to its clone's linked kban board. */
+  kbanEnabled: boolean;
   /** Added to every review, whichever reviewer runs it; in order. */
   globalInstructions: InstructionSet[];
 }
@@ -391,6 +393,7 @@ export const DEFAULT_AI_CONFIG: AiReviewConfig = {
   clones: "",
   yolo: false,
   t3Enabled: false,
+  kbanEnabled: false,
   globalInstructions: [GROUND_RULES],
 };
 
