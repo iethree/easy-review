@@ -8,7 +8,7 @@ import { createLocalApi } from "./api.ts";
 import { loadConfig, normalizeConfig, saveConfig } from "./config.ts";
 import { git } from "./git.ts";
 import { ReviewJobs } from "./jobs.ts";
-import { kbanBoard, reviewCard } from "./kban.ts";
+import { kbanBoard, repoBoard, reviewCard } from "./kban.ts";
 
 const project = "a".repeat(22);
 const key = "k".repeat(16);
@@ -104,6 +104,113 @@ test("no fallback to a parent, review worktree, symlink, unrelated remote or arb
     await Bun.write(file, JSON.stringify({ project }));
     expect(await kbanBoard({ ...local, name: "other" })).toBeNull();
     expect((await kbanBoard(local))?.id).toBe(project);
+  });
+});
+
+test("a repository's board comes from its newest finished review that finds one, on any pull request or commit", async () => {
+  await fixture(async (local, file) => {
+    await Bun.write(file, link);
+    const board = (...all: Partial<AiReviewJob>[]) => {
+      const jobs = all.map((j, i) => ({ ...local, id: `${i}`, ...j }) as AiReviewJob);
+      return repoBoard({ list: () => jobs, get: (id) => jobs.find((j) => j.id === id) }, { owner: "Org", name: "repo" });
+    };
+    expect(await board()).toBeNull();
+    expect(await board({ status: "failed" }, { name: "other" })).toBeNull();
+    expect(await board({ number: 7, headSha: "d".repeat(40) })).toEqual({ id: project, key });
+    expect(await board({ clonePath: null }, { clonePath: local.worktreePath }, { kind: "repo" })).toEqual({ id: project, key });
+  });
+});
+
+test("a pull request's card holds the draft as edited, and only on its current head", async () => {
+  await fixture(async (local, file) => {
+    await Bun.write(file, link);
+    const jobs = new ReviewJobs(async () => undefined, { autoSweep: false });
+    const other = { ...local, id: "other-pr", number: 43, reviewerName: "Elsewhere" };
+    const all = [local, other];
+    let enabled = false;
+    let head = async () => job.headSha;
+    jobs.get = (id) => all.find((j) => j.id === id);
+    jobs.list = () => all;
+    jobs.getConfig = () => ({ ...DEFAULT_AI_CONFIG, kbanEnabled: enabled });
+    jobs.currentHead = () => head();
+    const { handle } = createLocalApi(jobs);
+    const route = "http://localhost/api/local/kban";
+    const at = { path: "src/a.ts", line: 5, side: "RIGHT", commitId: job.headSha };
+    const draft = {
+      headSha: job.headSha,
+      summary: "Nearly there.",
+      comments: [
+        { ...at, startLine: 3, body: "**Guard the lookup**\n\nMy edit.", reviewId: "review" },
+        { ...at, path: "b.ts", side: "LEFT", body: "Handwritten" },
+        { ...at, body: "Mislabelled", reviewId: "other-pr" },
+      ],
+    };
+    const pr = { owner: "org", name: "repo", number: 42 };
+    const send = (patch: object = {}) =>
+      handle(new Request(route, { method: "POST", body: JSON.stringify({ ...pr, project, draft, ...patch }) }));
+    const discover = (name = "repo") => handle(new Request(`${route}?owner=org&name=${name}`));
+    const requests: Request[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url, init) => {
+      const req = new Request(url, init);
+      requests.push(req);
+      return Response.json(req.method === "GET"
+        ? { project: { columns: [{ id: "first" }] } }
+        : { ok: true, results: [{ id: "new-card" }] });
+    }) as typeof fetch;
+    try {
+      expect((await discover()).status).toBe(403);
+      expect((await send()).status).toBe(403);
+      enabled = true;
+      expect(await (await discover()).json()).toEqual({ project });
+      expect(await (await discover("other")).json()).toEqual({ project: null });
+
+      const stale = [{ ...at, body: "Old", commitId: "d".repeat(40) }];
+      for (const bad of [
+        { number: 0 }, { name: ".." }, { draft: undefined },
+        { draft: { ...draft, summary: " ", comments: [] } },
+        { draft: { ...draft, comments: stale } },
+      ]) expect((await send(bad)).status).toBe(400);
+      expect((await send({ project: "b".repeat(22) })).status).toBe(409);
+      head = async () => "d".repeat(40);
+      const moved = await send();
+      expect(moved.status).toBe(409);
+      expect(await moved.text()).toContain("The PR has changed");
+      expect(requests).toHaveLength(0);
+
+      const started = Promise.withResolvers<void>();
+      const pending = Promise.withResolvers<string>();
+      head = () => { started.resolve(); return pending.promise; };
+      const first = send();
+      await started.promise;
+      expect((await send()).status).toBe(409);
+      pending.resolve(job.headSha);
+      const sent = await first;
+      expect(sent.status).toBe(201);
+      expect(await sent.json()).toEqual({ url: `https://kban.dev/p/${project}?card=new-card` });
+      expect(requests).toHaveLength(2);
+      expect(requests[1]!.headers.get("X-Kban-Key")).toBe(key);
+      const { ops } = await requests[1]!.json();
+      expect(ops).toHaveLength(1);
+      expect(ops[0].card).toEqual({
+        title: "Review findings for org/repo #42",
+        description: [
+          `[org/repo #42](https://github.com/org/repo/pull/42) · reviewed commit \`${job.headSha}\``,
+          "Nearly there.",
+          "### 1. `src/a.ts:3–5` · Reviewer", "**Guard the lookup**", "My edit.",
+          "### 2. `b.ts:5` (before)", "Handwritten",
+          "### 3. `src/a.ts:5`", "Mislabelled",
+        ].join("\n\n"),
+      });
+      // The saved review's other findings weren't added to the draft.
+      expect(ops[0].card.description).not.toContain("Explain the change");
+
+      head = async () => { enabled = false; return job.headSha; };
+      expect((await send()).status).toBe(403);
+      expect(requests).toHaveLength(2);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
 

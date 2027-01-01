@@ -186,7 +186,8 @@ export function PreviewPane(props: Props) {
                   // A diff or a repository has no pull request for its points to go into.
                   pr={deferred.target ? null : deferred}
                   job={review}
-                  kbanEnabled={ai.kbanEnabled}
+                  // A pull request's review goes to kban from the review pane.
+                  kbanEnabled={ai.kbanEnabled && Boolean(deferred.target)}
                   // Re-run by the same reviewer; one deleted since, or a review
                   // from before there were reviewers, asks instead.
                   onStart={() =>

@@ -1728,6 +1728,28 @@ body {
   border-top: 1px solid var(--er-row-border);
 }
 
+/* Send to T3 Code and Send to kban: side by side, one alone full width, and
+   stacked when the pane is too narrow for both. */
+.er-review-pane-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.er-review-pane-send:empty {
+  display: none;
+}
+
+.er-review-pane-send > .mantine-Button-root {
+  flex: 1 1 auto;
+}
+
+.er-review-pane-send-note {
+  order: 1;
+  flex-basis: 100%;
+}
+
 .er-finding {
   position: relative;
   padding: 10px 12px;

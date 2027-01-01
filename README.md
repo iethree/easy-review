@@ -66,9 +66,15 @@ This integration is **off by default**. Turn it on in **Settings → AI review �
 
 ## Send review findings to kban
 
-Turn on **Settings → AI review → Enable kban integration** (off by default). Open a completed reviewer’s tab and click **Send to kban** beside **Findings**. The button appears when the review has findings and the main checkout has a valid `.kban` file at its root. You can keep `.kban` gitignored. Linked worktrees don’t need a copy. easy-review uses the [kban.dev](https://kban.dev) project linked there and keeps the key on the local server.
+Turn on **Settings → AI review → Enable kban integration** (off by default). For a pull request, pick findings and add your own comments in the review pane, then click **Send to kban**, next to **Send to T3 Code** if you use both. Either integration works without the other.
 
-One click creates one card in the board’s first column with every finding from that tab, including file locations and suggested changes, plus a GitHub link and the reviewed commit. Click **View kban card** to open it. Your draft stays intact and nothing is submitted to GitHub. If creation is unconfirmed, check the board before retrying.
+One click creates one card in the board’s first column with your summary and line comments as you edited them, plus a GitHub link and the reviewed commit. Findings you haven’t added are left out. A comment added from a review names its reviewer. easy-review checks that the PR head is still current. Remove comments on older commits before sending.
+
+Diff and repository reviews have no review pane, so their button is beside **Findings** in the reviewer’s tab. Their card has every finding from that tab, including file locations and suggested changes.
+
+The button appears once easy-review has a completed review of the repository and its main checkout has a valid `.kban` file at its root. You can keep `.kban` gitignored. Linked worktrees don’t need a copy. easy-review uses the [kban.dev](https://kban.dev) project linked there and keeps the key on the local server.
+
+Click **View kban card** to open the card. If you change your draft, **Send to kban** comes back and creates another card. Your draft stays intact and nothing is submitted to GitHub. If creation is unconfirmed, check the board before retrying.
 
 ## Desktop installation
 

@@ -21,6 +21,7 @@ interface Props {
   pr: PullRequest | null;
   review: { id: string; headSha: string };
   findings: Finding[];
+  /** Send to kban goes here only for a diff or a repository: a pull request's is in the review pane. */
   kbanEnabled: boolean;
   /** Something went into the review: show it. */
   onAdded: () => void;

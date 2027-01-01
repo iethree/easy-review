@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { copyPrompt, t3Prompt, type T3Action, type T3Draft } from "../../shared/t3Prompt.ts";
 import type { PullRequest } from "../../shared/types.ts";
-import { stillAdded, type Assembly } from "../assembly.ts";
+import { reviewToSend, stillAdded, type Assembly } from "../assembly.ts";
 import type { DraftComment } from "../drafts.ts";
 import { historyFor, recordSend, sentTo, subscribeToSends, type SentBatch } from "../t3History.ts";
 import { T3History, ThreadReference } from "./T3History.tsx";
@@ -36,6 +36,11 @@ export function SentMarker({ headSha, itemKey }: { headSha: string; itemKey: str
   return batch ? <ThreadReference batch={batch} badge /> : null;
 }
 
+/** Under the send buttons, whichever of them show. */
+export function StaleNote() {
+  return <Text size="xs" c="dimmed" className="er-review-pane-send-note">Remove comments on older commits before sending.</Text>;
+}
+
 interface SendProps {
   pr: PullRequest;
   assembly: Assembly;
@@ -47,28 +52,26 @@ interface SendProps {
 
 export function SendReviewToT3({ pr, assembly, drafts, jobs, disabled, disarmApproval }: SendProps) {
   const [opened, setOpened] = useState(false);
-  const comments = drafts.filter((d) => d.body.trim());
-  const draft = { headSha: pr.headSha, summary: assembly.summary, comments };
-  const stale = comments.some((d) => d.commitId !== pr.headSha);
-  const empty = !assembly.summary.trim() && !comments.length;
-  const blocked = disabled || empty || stale || !pr.headSha;
+  const review = reviewToSend(pr, assembly, drafts);
+  const { draft } = review;
+  const blocked = disabled || review.blocked;
   return (
     <>
       <Button
-        mt={6} fullWidth size="xs" variant="light" leftSection={<IconSend size={14} />}
+        size="xs" variant="light" leftSection={<IconSend size={14} />}
         disabled={blocked}
         onClick={() => { disarmApproval(); setOpened(true); }}
       >
         Send to T3 Code
       </Button>
-      {stale && <Text size="xs" mt={4} c="dimmed">Remove comments on older commits before sending to T3.</Text>}
+      {review.stale && <StaleNote />}
       {opened && !blocked && (
         <SendDialog
           pr={pr}
           draft={draft}
           onClose={() => setOpened(false)}
           onSent={(id) => {
-            recordSend(pr, id, stillAdded(assembly, comments), jobs, draft);
+            recordSend(pr, id, stillAdded(assembly, draft.comments), jobs, draft);
             setOpened(false);
           }}
         />
