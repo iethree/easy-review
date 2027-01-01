@@ -72,7 +72,8 @@ export async function discoverT3(pr: T3Pull, override: string, signal: AbortSign
 
 const uncertain = "Delivery unconfirmed.";
 
-function validDraft(value: unknown): value is T3Draft {
+/** A draft review as the browser sends it, for T3 and kban alike: something in it, and all of it on one commit. */
+export function validDraft(value: unknown): value is T3Draft {
   if (!record(value) || typeof value.headSha !== "string" || !/^[a-f0-9]{40}$/i.test(value.headSha) ||
       typeof value.summary !== "string" || !Array.isArray(value.comments) ||
       (!value.summary.trim() && !value.comments.length)) return false;

@@ -89,7 +89,7 @@ export interface AiReviewConfig {
   yolo: boolean;
   /** Explicit opt-in to sending findings to a local T3 Code project. */
   t3Enabled: boolean;
-  /** Allow sending a completed review's findings to its clone's linked kban board. */
+  /** Allow sending a pull request's draft review, or a diff's or repository's findings, to the linked kban board. */
   kbanEnabled: boolean;
   /** Added to every review, whichever reviewer runs it; in order. */
   globalInstructions: InstructionSet[];

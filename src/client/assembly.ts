@@ -9,6 +9,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { addDraft, useDrafts, type DraftComment } from "./drafts.ts";
 import { commentBody, placeFinding, summaryItem, type Finding } from "../shared/findings.ts";
 import { findCodeRefs, withoutMarker } from "./proseBlocks.ts";
+import type { T3Draft } from "../shared/t3Prompt.ts";
 import type { ParsedDiff, PullRequest } from "../shared/types.ts";
 
 /** Where an added piece went: a draft comment, or this text in the summary. */
@@ -89,6 +90,22 @@ export function stillAdded(assembly: Assembly, drafts: readonly Pick<DraftCommen
     if ("draft" in placed ? ids.has(placed.draft) : assembly.summary.includes(placed.text)) keys.add(key);
   }
   return keys;
+}
+
+/** Your review as it stands, for Send to T3 Code and Send to kban: its summary and comments, edits and all. */
+export function reviewToSend(pr: Pick<PullRequest, "headSha">, assembly: Assembly, drafts: readonly DraftComment[]) {
+  const comments = drafts.filter((d) => d.body.trim());
+  const draft = { headSha: pr.headSha, summary: assembly.summary, comments } satisfies T3Draft;
+  /** Its lines may be other code by now. */
+  const stale = comments.some((d) => d.commitId !== pr.headSha);
+  const empty = !assembly.summary.trim() && !comments.length;
+  return { draft, stale, blocked: empty || stale || !pr.headSha };
+}
+
+/** The review whose piece became this draft comment; undefined for one you wrote. */
+export function sourceReview(assembly: Assembly, draftId: string): string | undefined {
+  const added = Object.entries(assembly.added).find(([, placed]) => "draft" in placed && placed.draft === draftId);
+  return added?.[0].split(":")[0];
 }
 
 /* -------------------------------------------------------------------------- */

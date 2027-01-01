@@ -2,6 +2,7 @@ import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Toolti
 import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
+import { SendReviewToKban } from "./SendToKban.tsx";
 import { SendReviewToT3 } from "./T3Review.tsx";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
 import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";
@@ -11,7 +12,10 @@ import { EmojiTextarea } from "./EmojiTextarea.tsx";
 
 interface Props {
   pr: PullRequest | null;
+  /** Null while the T3 Code integration is off. */
   t3Jobs: readonly AiReviewSummary[] | null;
+  /** Null while the kban integration is off. */
+  kbanJobs: readonly AiReviewSummary[] | null;
   /** Your own pull request: GitHub only takes a comment on it. */
   ownPr: boolean;
   /** Already reviewed in this session. */
@@ -25,7 +29,7 @@ interface Props {
  * screen — its summary and its comments on the code, from you or picked from
  * Claude's findings — and the buttons that send it.
  */
-export function ReviewPane({ pr, t3Jobs, ownPr, reviewed, onSubmit, onClose }: Props) {
+export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, onClose }: Props) {
   const assembly = useAssembly(pr?.id);
   const { summary } = assembly;
   const drafts = useDrafts(pr?.id);
@@ -181,17 +185,30 @@ export function ReviewPane({ pr, t3Jobs, ownPr, reviewed, onSubmit, onClose }: P
                 )}
               </Group>
             )}
-            {t3Jobs && (
-              <SendReviewToT3
-                key={pr.headSha}
-                pr={pr}
-                jobs={t3Jobs}
-                assembly={assembly}
-                drafts={drafts}
-                disabled={busy !== null}
-                disarmApproval={() => setArmed(false)}
-              />
-            )}
+            <div className="er-review-pane-send">
+              {t3Jobs && (
+                <SendReviewToT3
+                  key={pr.headSha}
+                  pr={pr}
+                  jobs={t3Jobs}
+                  assembly={assembly}
+                  drafts={drafts}
+                  disabled={busy !== null}
+                  disarmApproval={() => setArmed(false)}
+                />
+              )}
+              {kbanJobs && (
+                <SendReviewToKban
+                  pr={pr}
+                  jobs={kbanJobs}
+                  assembly={assembly}
+                  drafts={drafts}
+                  disabled={busy !== null}
+                  // Send to T3 Code says it already.
+                  noteStale={!t3Jobs}
+                />
+              )}
+            </div>
           </div>
         </>
       )}
