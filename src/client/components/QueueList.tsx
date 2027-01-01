@@ -20,6 +20,8 @@ interface Props {
   fetchedAt: string | null;
   selectedId: string | null;
   reviewed: Record<string, ReviewEvent>;
+  /** Pull requests merged from here this session. */
+  merged: ReadonlySet<string>;
   onSelect: (pr: PullRequest) => void;
   onFilterAuthor: (login: string) => void;
   onClearFilter: () => void;
@@ -53,6 +55,7 @@ export function QueueList({
   fetchedAt,
   selectedId,
   reviewed,
+  merged,
   onSelect,
   onFilterAuthor,
   onClearFilter,
@@ -163,6 +166,7 @@ export function QueueList({
             pr={pr}
             selected={pr.id === selectedId}
             reviewed={reviewed[pr.id]}
+            merged={merged.has(pr.id)}
             onSelect={onSelect}
             onFilterAuthor={onFilterAuthor}
             showRepo={showRepo}

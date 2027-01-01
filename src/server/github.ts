@@ -2,6 +2,8 @@
 
 import { TOO_LARGE_MESSAGE } from "../shared/diff.ts";
 import { buildConversation, CONVERSATION_QUERY, type RawConversation } from "./conversation.ts";
+import { buildMergeability, MERGEABILITY_QUERY, type RawMergeability } from "./mergeability.ts";
+import type { Mergeability, MergeMethod } from "../shared/merge.ts";
 import type {
   CheckContext,
   Conversation,
@@ -779,6 +781,53 @@ export class GitHubClient {
     }
     if (!json) throw new GitHubError("GitHub returned an empty response", 502);
     return json as unknown as { id: number; state: string; html_url: string };
+  }
+
+  /**
+   * Whether you could merge a pull request now; null when there's no such
+   * pull request. GitHub works this out only once it's asked, answering
+   * "unknown" meanwhile, so it's asked again a couple of times.
+   */
+  async fetchMergeability(
+    owner: string,
+    name: string,
+    number: number,
+    waitMs = 1000,
+  ): Promise<Mergeability | null> {
+    for (let attempt = 1; ; attempt++) {
+      const data = await this.graphql<{ repository?: RawMergeability | null }>(MERGEABILITY_QUERY, {
+        owner,
+        name,
+        number,
+      });
+      if (!data.repository?.pullRequest) return null;
+      const result = buildMergeability(data.repository);
+      if (result.settled || attempt === 3) return result;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+
+  /** Merges a pull request, if its branch is still at `headSha`. The commit message is the repository's default. */
+  async mergePullRequest(
+    owner: string,
+    name: string,
+    number: number,
+    method: MergeMethod,
+    headSha: string,
+  ): Promise<{ sha: string }> {
+    const res = await fetch(`${REST_URL}/repos/${owner}/${name}/pulls/${number}/merge`, {
+      method: "PUT",
+      headers: this.headers({
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+      }),
+      body: JSON.stringify({ merge_method: method, sha: headSha }),
+    });
+    const json = (await res.json().catch(() => null)) as (RestErrorBody & { sha?: string; merged?: boolean }) | null;
+    if (!res.ok || !json?.merged) {
+      throw new GitHubError(describeRestError(res.status, json, "Merge failed"), res.ok ? 502 : res.status);
+    }
+    return { sha: json.sha ?? "" };
   }
 }
 

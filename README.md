@@ -28,6 +28,7 @@ Press `/` to filter by title, author, repository, or PR number. Try `repo:relay 
 1. Open **Diff** to read the code alongside GitHub comments and AI findings. Expand unchanged lines for context.
 2. Write a line comment or click **+** on a finding you agree with. If GitHub can’t anchor the finding to the diff, easy-review adds it to the summary.
 3. Click the clipboard icon to open **Your review**. Edit the drafts, then choose **Comment**, **Request changes**, or **Approve**. Drafts stay local until you submit. On your own PRs, you can leave a comment.
+4. When a PR meets all of its merge requirements and you can push to the repository, **Merge** appears beside the review buttons. It squashes by default; the confirmation offers whichever other methods the repository allows. Branches with a merge queue are still merged on GitHub.
 
 ### Keyboard shortcuts
 
@@ -69,7 +70,7 @@ The Electron app runs the same local server as the browser version. Links open i
 
 ### macOS
 
-Choose the `.dmg` for Apple silicon or Intel and drag easy-review to Applications. Release builds are signed ad hoc and aren’t notarized. If macOS blocks the first launch, use **System Settings → Privacy & Security → Open Anyway**.
+Choose the `.dmg` for Apple silicon or Intel and drag easy-review to Applications. If macOS blocks the first launch, the release was built before [signing](#developer-id-and-notarization) was set up. Use **System Settings → Privacy & Security → Open Anyway**.
 
 When launched from Finder, easy-review reads your login shell’s `PATH` to find the CLIs. If a review finishes in the background, click its notification to open it.
 
@@ -96,6 +97,32 @@ bun run desktop:build --arch x64         # arm64, x64, or all
 
 If running from source on Linux fails with a `chrome-sandbox` error, check that root owns `node_modules/electron/dist/chrome-sandbox` and that its mode is `4755`.
 
-Local macOS builds use ad hoc signing. For Developer ID signing, set `CSC_NAME` to a keychain identity or supply a `.p12` certificate through `CSC_LINK` and `CSC_KEY_PASSWORD`.
-
 Every push to `main` triggers the [release workflow](.github/workflows/release.yml). It builds macOS `.dmg` and `.zip` files and Linux `.AppImage` and `.deb` packages for arm64 and x64. Patch versions increment within the series in [package.json](package.json). Change the series to `0.2.0`, for example, to start a new minor version.
+
+### Developer ID and notarization
+
+Local macOS builds are signed ad hoc and need no Apple account. With a Developer ID Application certificate and its private key in your login keychain, sign one instead:
+
+```sh
+security find-identity -v -p codesigning
+bun run desktop:build --sign                    # Signed, for testing; Apple gets only timestamp requests
+xcrun notarytool store-credentials easy-review  # Once, to save your notary credentials
+bun run desktop:build --notarize easy-review    # Signed and notarized; uploads the app to Apple
+```
+
+[The scripts](scripts/signing.ts) accept only a valid identity for team `43JD98Y785`. If there are several, add `--identity FINGERPRINT` with the 40 hexadecimal digits from the first command. A `.p12` certificate in `CSC_LINK` and `CSC_KEY_PASSWORD` also works. Signing asks Apple for a timestamp for every file, so it takes several minutes. The build then checks the disk image, the update zip, and the copy of the app in each: signature, team, timestamp, and hardened runtime, and for notarized builds the stapled ticket and Gatekeeper’s verdict.
+
+To sign releases on GitHub:
+
+1. In Keychain Access, export only the Developer ID Application identity, with its private key, as a password-protected `.p12`. In App Store Connect, create a team API key and save its `.p8`. Keep both outside the repository.
+2. Run these from the repository and enter the values they ask for. Organization secrets with the same names also work, if this repository has access to them.
+
+   ```sh
+   base64 -i /path/to/easy-review.p12 | gh secret set DEVELOPER_ID_P12
+   gh secret set P12_PASSWORD
+   gh secret set NOTARY_PRIVATE_KEY < /path/to/AuthKey.p8
+   gh secret set NOTARY_KEY_ID
+   gh secret set NOTARY_ISSUER
+   ```
+
+With none of these secrets, releases are signed ad hoc and the workflow says so. With only some of them, or if a check fails, the release stops.

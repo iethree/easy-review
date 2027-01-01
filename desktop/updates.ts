@@ -6,9 +6,10 @@
  *
  * Why not electron-updater? On macOS it hands over to Squirrel.Mac, which
  * installs an update only if it is signed by the same Developer ID as the
- * running app. Release builds are signed ad hoc, so every update would be
- * refused. Instead: download the zip, check its hash and its signature,
- * and swap the bundle in place once the app has quit.
+ * running app. Release builds can be signed ad hoc (see release.yml), and
+ * those installed before signing was set up are, so it would refuse their
+ * updates. Instead: download the zip, check its hash and its signature, and
+ * swap the bundle in place once the app has quit.
  */
 
 import { execFile, spawn } from "node:child_process";
