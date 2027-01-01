@@ -89,8 +89,10 @@ async function step(label: string, run: () => Promise<unknown>) {
   try {
     await run();
   } catch (err) {
-    const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim();
-    console.error(`\n  ✗ ${label}\n${stderr || err}`);
+    // electron-builder reports its errors on stdout.
+    const { stdout, stderr } = err as { stdout?: Buffer; stderr?: Buffer };
+    const output = [stdout, stderr].map((o) => o?.toString().trim()).filter(Boolean);
+    console.error(`\n  ✗ ${label}\n${output.join("\n") || err}`);
     process.exit(1);
   }
   console.log(`  ✓ ${label}  ${Math.round(performance.now() - started)}ms`);
