@@ -2,7 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describeTarget, type AiReviewJob } from "../shared/aiReview.ts";
 import { commentBody, splitReview } from "../shared/findings.ts";
-import { findRemote } from "./git.ts";
+import { findRemote, git } from "./git.ts";
 
 interface Board {
   id: string;
@@ -11,11 +11,24 @@ interface Board {
 
 const PROJECT_ID = /^(?:[a-z0-9]{22}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i;
 
-/** Only the original clone can supply the destination. A PR can put anything in its worktree. */
+/** A configured clone can itself be a linked worktree. Git lists the main checkout first. */
+async function mainCheckout(cwd: string): Promise<string | null> {
+  const dotGit = await lstat(join(cwd, ".git"));
+  if (dotGit.isDirectory()) return cwd;
+  if (!dotGit.isFile()) return null;
+  const list = await git(["worktree", "list", "--porcelain", "-z"], { cwd, timeoutMs: 10_000 });
+  const [entry, state] = list.split("\0", 2);
+  if (!entry?.startsWith("worktree ") || state === "bare") return null;
+  return entry.slice("worktree ".length);
+}
+
+/** Only the main checkout can supply the destination. A PR can put anything in its worktree. */
 export async function kbanBoard(job: AiReviewJob): Promise<Board | null> {
   if (!job.clonePath || job.status !== "done") return null;
-  const path = join(job.clonePath, ".kban");
   try {
+    const checkout = await mainCheckout(job.clonePath);
+    if (!checkout) return null;
+    const path = join(checkout, ".kban");
     const file = await lstat(path);
     if (!file.isFile() || file.size > 16_384) return null;
     const { project, key } = JSON.parse(await readFile(path, "utf8"));
@@ -23,7 +36,7 @@ export async function kbanBoard(job: AiReviewJob): Promise<Board | null> {
     if (key != null && (typeof key !== "string" || !/^[a-z0-9]{16}$/i.test(key))) return null;
     const id = project.match(/^https:\/\/kban\.dev\/p\/(?:[^/?#]+\/)?([^/?#]+)\/?$/)?.[1] ?? project;
     if (!PROJECT_ID.test(id)) return null;
-    if (!(await findRemote(job.clonePath, `${job.owner}/${job.name}`))) return null;
+    if (!(await findRemote(checkout, `${job.owner}/${job.name}`))) return null;
     return { id, key };
   } catch {
     return null;
