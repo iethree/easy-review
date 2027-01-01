@@ -68,6 +68,29 @@ async function fixture(run: (local: AiReviewJob, file: string) => Promise<void>)
   }
 }
 
+test("a linked clone uses only the main checkout's gitignored .kban", async () => {
+  await fixture(async (local, file) => {
+    const cwd = local.clonePath!;
+    const linked = join(cwd, "..", "linked checkout");
+    await Bun.write(join(cwd, ".gitignore"), ".kban\n");
+    await Bun.write(file, link);
+    await git(["add", ".gitignore"], { cwd });
+    await git(["commit", "-m", "Ignore the board link"], {
+      cwd, config: ["-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgSign=false"],
+    });
+    await git(["worktree", "add", "--detach", linked, "HEAD"], { cwd });
+    const linkedJob = { ...local, clonePath: linked };
+    const other = join(linked, ".kban");
+    expect(await Bun.file(other).exists()).toBe(false);
+    expect(await kbanBoard(linkedJob)).toEqual({ id: project, key });
+
+    await Bun.write(other, link.replace(project, "b".repeat(22)));
+    expect(await kbanBoard(linkedJob)).toEqual({ id: project, key });
+    await rm(file);
+    expect(await kbanBoard(linkedJob)).toBeNull();
+  });
+});
+
 test("no fallback to a parent, review worktree, symlink, unrelated remote or arbitrary host", async () => {
   await fixture(async (local, file) => {
     expect(await kbanBoard(local)).toBeNull();
