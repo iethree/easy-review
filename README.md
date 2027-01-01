@@ -64,6 +64,12 @@ This integration is **off by default**. Turn it on in **Settings → AI review �
 
 **T3 history** records confirmed sends in this browser or desktop app. Click **Sent to T3** on a finding to copy the thread ID. When the PR head changes, **Re-review** can run the reviewers whose findings you included. Switching the integration off prevents further sends and leaves existing turns running.
 
+## Send review findings to kban
+
+Turn on **Settings → AI review → Enable kban integration** (off by default). Open a completed reviewer’s tab and click **Send to kban** beside **Findings**. The button appears when the review has findings and its local clone has a valid `.kban` file at the root. easy-review uses the [kban.dev](https://kban.dev) project linked there and keeps the key on the local server.
+
+One click creates one card in the board’s first column with every finding from that tab, including file locations and suggested changes, plus a GitHub link and the reviewed commit. Click **View kban card** to open it. Your draft stays intact and nothing is submitted to GitHub. If creation is unconfirmed, check the board before retrying.
+
 ## Desktop installation
 
 The Electron app runs the same local server as the browser version. Links open in your browser.

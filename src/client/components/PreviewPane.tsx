@@ -93,6 +93,7 @@ const NO_FINDINGS = new Map<string, InlineFinding[]>();
 export interface AiControls {
   available: boolean;
   t3Enabled: boolean;
+  kbanEnabled: boolean;
   jobs: readonly AiReviewSummary[];
   followUp: (pr: PullRequest, ids: string[]) => Promise<void>;
   /** The latest review by each reviewer. */
@@ -185,6 +186,7 @@ export function PreviewPane(props: Props) {
                   // A diff or a repository has no pull request for its points to go into.
                   pr={deferred.target ? null : deferred}
                   job={review}
+                  kbanEnabled={ai.kbanEnabled}
                   // Re-run by the same reviewer; one deleted since, or a review
                   // from before there were reviewers, asks instead.
                   onStart={() =>
