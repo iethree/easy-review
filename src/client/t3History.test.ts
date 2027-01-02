@@ -15,6 +15,14 @@ test("a handwritten summary is tracked without inventing reviewer findings", () 
   expect(followUp([sent!], "second", [job])).toEqual([]);
 });
 
+test("a diff's sends name its own reviewers", () => {
+  const baseSha = "base";
+  const diff = { ...pr, number: 0, target: { kind: "diff", key: "org/repo@base..first", baseSha } } as PullRequest;
+  const review = { ...job, kind: "diff", number: 0, baseSha } as AiReviewSummary;
+  expect(recordSend(diff, "x", keys, [review], draft)[0]).toMatchObject({ keys: ["a:1"], reviewers: ["security"] });
+  expect(recordSend(diff, "x", keys, [{ ...review, baseSha: "other" }], draft)[0]).toMatchObject({ keys: [], reviewers: [] });
+});
+
 test("legacy batches still show the number of findings sent", () => {
   const history = parseHistory([{ threadId: "x", headSha: "sha", sentAt: new Date().toISOString(), keys: ["a:1"], reviewers: [] }]);
   expect(describeBatch(history[0]!)).toBe("1 sent");

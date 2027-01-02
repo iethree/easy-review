@@ -1,7 +1,8 @@
-import { isActive, prKey, type AiReviewSummary } from "../shared/aiReview.ts";
+import { isActive, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
 import type { PullRequest } from "../shared/types.ts";
 import type { T3Draft } from "../shared/t3Prompt.ts";
 import { readPersisted } from "./persisted.ts";
+import { rowKey } from "./reviewRows.ts";
 
 export interface SentBatch {
   threadId: string;
@@ -25,7 +26,7 @@ export function parseHistory(raw: unknown): SentBatch[] {
 }
 
 function storageKey(pr: PullRequest) {
-  return `easy-review.t3.sent.v1:${prKey(pr)}`;
+  return `easy-review.t3.sent.v1:${rowKey(pr)}`;
 }
 
 export function historyFor(pr: PullRequest): SentBatch[] {
@@ -58,7 +59,7 @@ export function recordSend(
   draft: T3Draft,
 ) {
   const sources = new Set([...added].map((key) => key.split(":")[0]));
-  const reviews = jobs.filter((r) => sources.has(r.id) && r.headSha === pr.headSha && prKey(r) === prKey(pr));
+  const reviews = jobs.filter((r) => sources.has(r.id) && r.headSha === pr.headSha && reviewKey(r) === rowKey(pr));
   const keys = [...added].filter((key) => /^[\w-]+:\d+$/.test(key) && reviews.some((r) => key.startsWith(`${r.id}:`)));
   const batch: SentBatch = {
     threadId, headSha: pr.headSha, sentAt: new Date().toISOString(), keys,

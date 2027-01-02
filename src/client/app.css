@@ -1728,8 +1728,8 @@ body {
   border-top: 1px solid var(--er-row-border);
 }
 
-/* Send to T3 Code and Send to kban: side by side, one alone full width, and
-   stacked when the pane is too narrow for both. */
+/* Copy review, Send to T3 Code and Send to kban: side by side, and wrapped
+   when the pane is too narrow for them. */
 .er-review-pane-send {
   display: flex;
   flex-wrap: wrap;
@@ -1737,8 +1737,9 @@ body {
   margin-top: 6px;
 }
 
-.er-review-pane-send:empty {
-  display: none;
+/* No GitHub buttons above: a diff's or a repository's review. */
+.er-review-pane-send:first-child {
+  margin-top: 0;
 }
 
 .er-review-pane-send > .mantine-Button-root {

@@ -1,8 +1,8 @@
 /**
- * The review you're putting together for a pull request, beside the line
+ * The review you're putting together for a pull request, a diff or a repository, beside the line
  * comments in drafts.ts: its summary, and which of Claude's findings you have
- * already added (so each card can say so). Kept in this browser per pull
- * request, like the drafts, until the review is submitted.
+ * already added (so each card can say so). Kept in this browser per row of
+ * the list, like the drafts, until the review is submitted.
  */
 
 import { useMemo, useSyncExternalStore } from "react";
@@ -92,14 +92,14 @@ export function stillAdded(assembly: Assembly, drafts: readonly Pick<DraftCommen
   return keys;
 }
 
-/** Your review as it stands, for Send to T3 Code and Send to kban: its summary and comments, edits and all. */
+/** Your review as it stands, to copy or send to T3 Code or kban: its summary and comments, edits and all. */
 export function reviewToSend(pr: Pick<PullRequest, "headSha">, assembly: Assembly, drafts: readonly DraftComment[]) {
   const comments = drafts.filter((d) => d.body.trim());
   const draft = { headSha: pr.headSha, summary: assembly.summary, comments } satisfies T3Draft;
   /** Its lines may be other code by now. */
   const stale = comments.some((d) => d.commitId !== pr.headSha);
   const empty = !assembly.summary.trim() && !comments.length;
-  return { draft, stale, blocked: empty || stale || !pr.headSha };
+  return { draft, stale, empty, blocked: empty || stale || !pr.headSha };
 }
 
 /** The review whose piece became this draft comment; undefined for one you wrote. */
@@ -167,9 +167,23 @@ export function clearAssembly(prId: string): void {
 }
 
 /**
- * Puts one of Claude's findings into your review: a comment on its line when
- * GitHub will take one there, otherwise a bullet in the summary.
+ * Where a finding would go in your review: on its line when GitHub will take a
+ * comment there, otherwise in the summary. A diff's or a repository's review
+ * isn't posted to GitHub, so there any line will do.
  */
+export function placeInReview(
+  pr: Pick<PullRequest, "headSha" | "target">,
+  review: { headSha: string },
+  finding: Finding,
+  diff: ParsedDiff | null,
+): ReturnType<typeof placeFinding> {
+  const place = placeFinding(finding, diff, review.headSha, pr.headSha);
+  const { path, line, side, startLine } = finding;
+  if (place.kind === "line" || !pr.target || !path || !line || !side || review.headSha !== pr.headSha) return place;
+  return { kind: "line", path, line, side, ...(startLine !== undefined ? { startLine } : {}) };
+}
+
+/** Puts one of Claude's findings into your review, where placeInReview says. */
 export function addFinding(
   pr: PullRequest,
   review: { id: string; headSha: string },
@@ -177,7 +191,7 @@ export function addFinding(
   index: number,
   diff: ParsedDiff | null,
 ): "line" | "summary" {
-  const place = placeFinding(finding, diff, review.headSha, pr.headSha);
+  const place = placeInReview(pr, review, finding, diff);
   const a = current()[pr.id] ?? EMPTY;
   const key = findingKey(review.id, index);
   if (place.kind === "line") {

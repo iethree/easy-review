@@ -1,21 +1,22 @@
-import { ActionIcon, Alert, Button, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconMessageCircle, IconX } from "@tabler/icons-react";
+import { ActionIcon, Alert, Button, Code, CopyButton, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
+import { IconAlertTriangle, IconCheck, IconCopy, IconMessageCircle, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import type { AiReviewSummary } from "../../shared/aiReview.ts";
 import { SendReviewToKban } from "./SendToKban.tsx";
 import { SendReviewToT3 } from "./T3Review.tsx";
 import type { PullRequest, ReviewEvent } from "../../shared/types.ts";
-import { clearAssembly, setSummary, useAssembly } from "../assembly.ts";
-import { editDraft, removeDrafts, reviewCommit, useDrafts } from "../drafts.ts";
+import { draftMarkdown } from "../../shared/reviewMarkdown.ts";
+import { clearAssembly, reviewToSend, setSummary, sourceReview, useAssembly, type Assembly } from "../assembly.ts";
+import { editDraft, removeDrafts, reviewCommit, useDrafts, type DraftComment } from "../drafts.ts";
 import { locksReview } from "../sessionReviews.ts";
 import { EmojiTextarea } from "./EmojiTextarea.tsx";
 
 interface Props {
   pr: PullRequest | null;
-  /** Null while the T3 Code integration is off. */
-  t3Jobs: readonly AiReviewSummary[] | null;
-  /** Null while the kban integration is off. */
-  kbanJobs: readonly AiReviewSummary[] | null;
+  /** Newest first. */
+  jobs: readonly AiReviewSummary[];
+  t3Enabled: boolean;
+  kbanEnabled: boolean;
   /** Your own pull request: GitHub only takes a comment on it. */
   ownPr: boolean;
   /** Already reviewed in this session. */
@@ -25,11 +26,12 @@ interface Props {
 }
 
 /**
- * The third pane: the review you're putting together for the pull request on
- * screen — its summary and its comments on the code, from you or picked from
- * Claude's findings — and the buttons that send it.
+ * The third pane: the review you're putting together for what's on screen —
+ * its summary and its comments on the code, from you or picked from Claude's
+ * findings — and the buttons that send it. A diff or a repository has no pull
+ * request to post it to, so there it can only be copied or sent elsewhere.
  */
-export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, onClose }: Props) {
+export function ReviewPane({ pr, jobs, t3Enabled, kbanEnabled, ownPr, reviewed, onSubmit, onClose }: Props) {
   const assembly = useAssembly(pr?.id);
   const { summary } = assembly;
   const drafts = useDrafts(pr?.id);
@@ -61,7 +63,7 @@ export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, on
       <div className="er-pane-head">
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={700} truncate>
-            {pr ? `Your review of #${pr.number}` : "Your review"}
+            {pr ? `Your review of ${pr.target ? pr.baseRef : `#${pr.number}`}` : "Your review"}
           </Text>
           <Tooltip label="Close the review pane">
             <ActionIcon variant="subtle" color="gray" size="sm" onClick={onClose} aria-label="Close the review pane">
@@ -73,7 +75,7 @@ export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, on
 
       {!pr ? (
         <Text size="sm" c="dimmed" p="md">
-          Pick a pull request to review.
+          Pick something to review.
         </Text>
       ) : (
         <>
@@ -94,8 +96,8 @@ export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, on
               </Text>
               {drafts.length === 0 ? (
                 <Text size="xs" c="dimmed">
-                  Comment on a line in the diff, or add findings from a reviewer — they collect here
-                  and go up together.
+                  {pr.target?.kind === "repo" ? "Add" : "Comment on a line in the diff, or add"} findings from a
+                  reviewer — they collect here{pr.target ? " to copy or send" : " and go up"} together.
                 </Text>
               ) : (
                 drafts.map((draft) => (
@@ -141,7 +143,7 @@ export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, on
           </ScrollArea>
 
           <div className="er-review-pane-actions">
-            {locksReview(reviewed) ? (
+            {pr.target ? null : locksReview(reviewed) ? (
               <Text size="xs" c="dimmed" ta="center">
                 Reviewed. If it was re-requested, refresh to review again.
               </Text>
@@ -186,32 +188,61 @@ export function ReviewPane({ pr, t3Jobs, kbanJobs, ownPr, reviewed, onSubmit, on
               </Group>
             )}
             <div className="er-review-pane-send">
-              {t3Jobs && (
+              {t3Enabled && (
                 <SendReviewToT3
                   key={pr.headSha}
                   pr={pr}
-                  jobs={t3Jobs}
+                  jobs={jobs}
                   assembly={assembly}
                   drafts={drafts}
                   disabled={busy !== null}
                   disarmApproval={() => setArmed(false)}
                 />
               )}
-              {kbanJobs && (
+              {kbanEnabled && (
                 <SendReviewToKban
                   pr={pr}
-                  jobs={kbanJobs}
+                  jobs={jobs}
                   assembly={assembly}
                   drafts={drafts}
                   disabled={busy !== null}
                   // Send to T3 Code says it already.
-                  noteStale={!t3Jobs}
+                  noteStale={!t3Enabled}
                 />
               )}
+              <CopyReview pr={pr} jobs={jobs} assembly={assembly} drafts={drafts} />
             </div>
           </div>
         </>
       )}
     </aside>
+  );
+}
+
+/** Your draft as Markdown: the same as a kban card of it, and there whatever is switched on. */
+export function CopyReview({ pr, jobs, assembly, drafts }: {
+  pr: PullRequest;
+  jobs: readonly AiReviewSummary[];
+  assembly: Assembly;
+  drafts: readonly DraftComment[];
+}) {
+  const { draft, empty } = reviewToSend(pr, assembly, drafts);
+  const markdown = draftMarkdown(pr, draft, ({ id }) => {
+    const source = sourceReview(assembly, id);
+    return jobs.find((j) => j.id === source)?.reviewerName;
+  });
+  return (
+    <CopyButton value={markdown}>
+      {({ copied, copy }) => (
+        <Tooltip label="Copy your summary and comments as Markdown">
+          <Button
+            size="xs" variant="light" color={copied ? "teal" : undefined} disabled={empty} onClick={copy}
+            leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+          >
+            {copied ? "Copied" : "Copy review"}
+          </Button>
+        </Tooltip>
+      )}
+    </CopyButton>
   );
 }

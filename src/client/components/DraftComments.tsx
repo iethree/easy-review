@@ -17,12 +17,15 @@ export function LineCommentForm({
   where,
   initialBody = "",
   saveLabel,
+  posted,
   onSave,
   onClose,
 }: {
   where: { path: string; line: number; side: DiffSide };
   initialBody?: string;
   saveLabel: string;
+  /** Your review goes to GitHub: a diff's or a repository's doesn't. */
+  posted: boolean;
   onSave: (body: string) => void;
   onClose: () => void;
 }) {
@@ -61,7 +64,7 @@ export function LineCommentForm({
       />
       <Group justify="space-between" mt={6}>
         <Text size="10px" c="dimmed">
-          Posted with your review · ⌘/Ctrl + Enter
+          {posted ? "Posted with" : "Added to"} your review · ⌘/Ctrl + Enter
         </Text>
         <Group gap={6}>
           <Button size="compact-xs" variant="subtle" color="gray" onClick={onClose}>
@@ -77,7 +80,7 @@ export function LineCommentForm({
 }
 
 /** A comment waiting to go up with your review, shown under its line. */
-export function DraftCard({ prId, draft }: { prId: string; draft: DraftComment }) {
+export function DraftCard({ prId, draft, posted }: { prId: string; draft: DraftComment; posted: boolean }) {
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -86,6 +89,7 @@ export function DraftCard({ prId, draft }: { prId: string; draft: DraftComment }
         where={draft}
         initialBody={draft.body}
         saveLabel="Save"
+        posted={posted}
         onSave={(body) => editDraft(prId, draft.id, body)}
         onClose={() => setEditing(false)}
       />
@@ -103,7 +107,7 @@ export function DraftCard({ prId, draft }: { prId: string; draft: DraftComment }
           Pending
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-          Posted with your review
+          {posted ? "Posted with" : "In"} your review
         </Text>
         <Tooltip label="Edit">
           <ActionIcon

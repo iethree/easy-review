@@ -30,6 +30,18 @@ test("standalone summary and standalone line comments support every action", () 
   expect(comments).toContain("Edited");
 });
 
+test("a diff or a repository is named by its commits, and has no PR branch", () => {
+  const of = { owner: "org", name: "project", number: 0 };
+  const diff = t3Prompt({ ...of, target: { kind: "diff", baseSha: "base" } }, draft, "Fix and push", "");
+  expect(diff).toContain("https://github.com/org/project/compare/base...abc");
+  const repo = t3Prompt({ ...of, target: { kind: "repo", baseSha: null } }, draft, "Fix and push", "");
+  expect(repo).toContain("org/project at abc · https://github.com/org/project/tree/abc");
+  for (const text of [diff, repo]) {
+    expect(text).toContain("other than the default one");
+    expect(text).not.toMatch(/PR branch|#0|pull\//);
+  }
+});
+
 test("copy reports clipboard failure and preserves the draft", async () => {
   const text = t3Prompt(pr, draft, "Fix", "");
   expect(await copyPrompt(text, async () => { throw new Error("denied"); })).toBe("Copy failed");

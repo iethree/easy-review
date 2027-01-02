@@ -7,6 +7,7 @@ import { copyPrompt, t3Prompt, type T3Action, type T3Draft } from "../../shared/
 import type { PullRequest } from "../../shared/types.ts";
 import { reviewToSend, stillAdded, type Assembly } from "../assembly.ts";
 import type { DraftComment } from "../drafts.ts";
+import { rowName } from "../reviewRows.ts";
 import { historyFor, recordSend, sentTo, subscribeToSends, type SentBatch } from "../t3History.ts";
 import { T3History, ThreadReference } from "./T3History.tsx";
 import { T3Destination } from "./T3Destination.tsx";
@@ -112,7 +113,7 @@ function SendDialog({ pr, draft, onClose, onSent }: {
     >
       <Stack gap="sm">
         <Text size="sm">
-          Send your {contents} for <b>{pr.repo}#{pr.number}</b>. Your drafts stay here. This won’t submit a GitHub review.
+          Send your {contents} for <b>{rowName(pr)}</b>. Your drafts stay here.{!pr.target && " This won’t submit a GitHub review."}
         </Text>
         <Group align="end" gap="xs">
           <Select disabled={sending} size="xs" label="Action" allowDeselect={false}

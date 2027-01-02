@@ -5,6 +5,7 @@ import type { PullRequest } from "../../shared/types.ts";
 import type { T3Action, T3Draft } from "../../shared/t3Prompt.ts";
 import { call } from "../hooks/useLocalReviews.ts";
 import { readPersisted } from "../persisted.ts";
+import { rowKey } from "../reviewRows.ts";
 
 function parseDestination(value: unknown): Destination | undefined {
   const saved = value as Partial<Destination> | null;
@@ -25,9 +26,11 @@ export function T3Destination({ pr, draft, action, instructions, sendButton, sen
   onSent: (receipt: T3Receipt) => void;
 }) {
   const { owner, name, number } = pr;
+  // The row is made afresh as its reviews progress; what it's of stays the same object.
+  const [target] = useState(pr.target);
   const [newThread, setNewThread] = useState(false);
   const pending = useRef(false);
-  const key = `easy-review.t3.destination.v1:${pr.repo.toLowerCase()}#${pr.number}`;
+  const key = `easy-review.t3.destination.v1:${rowKey(pr)}`;
   const [saved, setSaved] = useState<Destination | null>(() => {
     try {
       return readPersisted(localStorage.getItem(key), parseDestination, null);
@@ -57,7 +60,7 @@ export function T3Destination({ pr, draft, action, instructions, sendButton, sen
     setError("");
     setProject(null);
     call<T3Project>("/api/local/t3/threads", {
-      method: "POST", body: JSON.stringify({ owner, name, number, path: lookup.path }), signal: controller.signal,
+      method: "POST", body: JSON.stringify({ owner, name, number, target, path: lookup.path }), signal: controller.signal,
     }).then((result) => {
       if (controller.signal.aborted) return;
       setProject(result);
@@ -68,7 +71,7 @@ export function T3Destination({ pr, draft, action, instructions, sendButton, sen
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [owner, name, number, lookup]);
+  }, [owner, name, number, target, lookup]);
 
   const threadId = !newThread && project ? matchThread(project, saved) : null;
   const send = async () => {
@@ -80,7 +83,7 @@ export function T3Destination({ pr, draft, action, instructions, sendButton, sen
       const receipt = await call<T3Receipt>("/api/local/t3/send", {
         method: "POST",
         body: JSON.stringify({
-          owner, name, number, draft, path: project.path, threadId, newThread, action, instructions,
+          owner, name, number, target, draft, path: project.path, threadId, newThread, action, instructions,
         }),
       });
       if (!receipt.threadId || !["queued", "started"].includes(receipt.delivery)) throw new Error("Delivery unconfirmed.");

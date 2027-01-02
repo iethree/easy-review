@@ -269,13 +269,14 @@ const FileBlock = memo(function FileBlock({
 
                         {pr &&
                           pending?.map((draft) => (
-                            <DraftCard key={draft.id} prId={pr.id} draft={draft} />
+                            <DraftCard key={draft.id} prId={pr.id} draft={draft} posted={!pr.target} />
                           ))}
 
                         {pr && anchor && here && (
                           <LineCommentForm
                             where={{ path: file.path, side: anchor.side, line: anchor.line }}
                             saveLabel="Add to review"
+                            posted={!pr.target}
                             onSave={(body) =>
                               addDraft(pr.id, {
                                 path: file.path,
@@ -409,7 +410,7 @@ interface Props {
   diff: ParsedDiff;
   /** Files are auto-expanded until this many lines have been budgeted. */
   expandBudget?: number;
-  /** The pull request being read, so lines can be commented on. */
+  /** The pull request (or diff) being read, so lines can be commented on. */
   pr?: PullRequest | null;
   /** Inline discussions already on this pull request. */
   threads?: DiffThreadItem[];

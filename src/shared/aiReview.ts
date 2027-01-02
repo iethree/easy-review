@@ -1,6 +1,7 @@
 /** Types for local Claude Code and Codex reviews, shared by the local server and the client. */
 
 import { overallVerdict, type AiVerdict } from "./findings.ts";
+import type { PullRequest } from "./types.ts";
 
 export type AiReviewStatus =
   | "queued"
@@ -89,7 +90,7 @@ export interface AiReviewConfig {
   yolo: boolean;
   /** Explicit opt-in to sending findings to a local T3 Code project. */
   t3Enabled: boolean;
-  /** Allow sending a pull request's draft review, or a diff's or repository's findings, to the linked kban board. */
+  /** Allow sending a draft review to the linked kban board. */
   kbanEnabled: boolean;
   /** Added to every review, whichever reviewer runs it; in order. */
   globalInstructions: InstructionSet[];
@@ -417,6 +418,38 @@ export function describeTarget(job: Pick<AiReviewSummary, "kind" | "number" | "b
   if (job.kind === "diff") return `${(job.baseSha ?? "").slice(0, 7)}…${job.headSha.slice(0, 7)}`;
   if (job.kind === "repo") return `the repository at ${job.headSha.slice(0, 7)}`;
   return `#${job.number}`;
+}
+
+/** Where it is on GitHub. */
+export function targetUrl(job: Pick<AiReviewSummary, "owner" | "name" | "kind" | "baseSha" | "headSha" | "number">): string {
+  const repo = `https://github.com/${job.owner}/${job.name}`;
+  if (job.kind === "diff") return `${repo}/compare/${job.baseSha}...${job.headSha}`;
+  if (job.kind === "repo") return `${repo}/tree/${job.headSha}`;
+  return `${repo}/pull/${job.number}`;
+}
+
+/** What your draft review is of: a pull request, or the diff or repository in `target`, whose `number` is 0. */
+export type ReviewSubject = Pick<PullRequest, "owner" | "name" | "number"> & {
+  target?: Pick<NonNullable<PullRequest["target"]>, "kind" | "baseSha">;
+};
+
+function subjectJob({ owner, name, number, target }: ReviewSubject, headSha: string) {
+  return { owner, name, number, headSha, kind: target?.kind ?? "pr", baseSha: target?.baseSha ?? null } as const;
+}
+
+/** The reviewKey of the reviews of the same thing. */
+export function subjectKey(subject: ReviewSubject, headSha: string): string {
+  return reviewKey(subjectJob(subject, headSha));
+}
+
+export function subjectUrl(subject: ReviewSubject, headSha: string): string {
+  return targetUrl(subjectJob(subject, headSha));
+}
+
+/** "owner/name #12", "owner/name a1b2c3d…e4f5a6b", "owner/name at a1b2c3d". */
+export function subjectName(subject: ReviewSubject, headSha: string): string {
+  const what = subject.target?.kind === "repo" ? `at ${headSha.slice(0, 7)}` : describeTarget(subjectJob(subject, headSha));
+  return `${subject.owner}/${subject.name} ${what}`;
 }
 
 /**

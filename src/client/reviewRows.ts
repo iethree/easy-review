@@ -4,7 +4,7 @@
  * reviews themselves.
  */
 
-import { describeTarget, prKey, reviewKey, type AiReviewSummary } from "../shared/aiReview.ts";
+import { describeTarget, prKey, reviewKey, targetUrl, type AiReviewSummary } from "../shared/aiReview.ts";
 import type { PullRequest } from "../shared/types.ts";
 
 /** What a row's reviews are filed under: its pull request's key, or what its reviews are of. */
@@ -15,14 +15,6 @@ export function rowKey(pr: Pick<PullRequest, "owner" | "name" | "number" | "targ
 /** What a row is called in a message: `owner/name#12`, or `owner/name · abc1234…def5678`. */
 export function rowName(pr: Pick<PullRequest, "repo" | "number" | "target" | "baseRef">): string {
   return pr.target ? `${pr.repo} · ${pr.baseRef}` : `${pr.repo}#${pr.number}`;
-}
-
-/** Where it is on GitHub. */
-export function targetUrl(job: Pick<AiReviewSummary, "owner" | "name" | "kind" | "baseSha" | "headSha" | "number">): string {
-  const repo = `https://github.com/${job.owner}/${job.name}`;
-  if (job.kind === "diff") return `${repo}/compare/${job.baseSha}...${job.headSha}`;
-  if (job.kind === "repo") return `${repo}/tree/${job.headSha}`;
-  return `${repo}/pull/${job.number}`;
 }
 
 const NO_CHECKS: PullRequest["ci"] = {

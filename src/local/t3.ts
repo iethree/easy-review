@@ -2,8 +2,9 @@ import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
+import type { ReviewSubject } from "../shared/aiReview.ts";
 import type { T3Project, T3Receipt, T3Thread } from "../shared/t3.ts";
-import { t3Prompt, type T3Draft, type T3Pull } from "../shared/t3Prompt.ts";
+import { t3Prompt, type T3Draft } from "../shared/t3Prompt.ts";
 import type { ReviewJobs } from "./jobs.ts";
 import { childEnv } from "./env.ts";
 import { parseCloneMap } from "./config.ts";
@@ -55,7 +56,7 @@ function runT3(args: string[], signal?: AbortSignal, message?: string): Promise<
 }
 
 /** Only look up an existing checkout. Never clone, register a project or fall back to cwd. */
-export async function discoverT3(pr: T3Pull, override: string, signal: AbortSignal, clones = ""): Promise<T3Project> {
+export async function discoverT3(pr: ReviewSubject, override: string, signal: AbortSignal, clones = ""): Promise<T3Project> {
   signal.throwIfAborted();
   const candidate = override.trim() || (await findLocalClone(pr.owner, pr.name, parseCloneMap(clones), signal))?.path;
   if (!candidate || !isAbsolute(expandHome(candidate))) throw new Error("Enter the absolute path of your T3 project checkout.");
@@ -89,7 +90,7 @@ export function validDraft(value: unknown): value is T3Draft {
 /** The sidebar owns the draft. Build the prompt here from validated fields, never raw CLI arguments. */
 export async function sendT3(
   jobs: Pick<ReviewJobs, "getConfig" | "currentHead">,
-  pr: T3Pull,
+  pr: ReviewSubject,
   input: unknown,
   signal: AbortSignal,
 ): Promise<T3Receipt> {
@@ -100,11 +101,12 @@ export async function sendT3(
       !(newThread === true && threadId === null || newThread === false && typeof threadId === "string" && threadId)) {
     throw new Error("Choose an action and destination.");
   }
-  if (!validDraft(draft)) throw new Error("Provide a summary or comments on the current PR commit.");
+  if (!validDraft(draft)) throw new Error("Provide a summary or comments on the reviewed commit.");
   const { headSha } = draft;
   const prompt = t3Prompt(pr, draft, action, instructions);
   signal.throwIfAborted();
-  if (await jobs.currentHead(pr) !== headSha) throw new Error("The PR has changed. Refresh and check your draft.");
+  // A diff or a repository is of fixed commits: only a pull request moves on.
+  if (!pr.target && await jobs.currentHead(pr) !== headSha) throw new Error("The PR has changed. Refresh and check your draft.");
   if (!jobs.getConfig().t3Enabled) throw new Error("T3 Code integration is disabled.");
   const project = await discoverT3(pr, path, signal);
   if (project.path !== path) throw new Error("The checkout has moved. Refresh the destination.");

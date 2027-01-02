@@ -6,19 +6,21 @@
 
 import {
   CHECKOUT_MAX_AGE_DAYS,
-  prKey,
   providerName,
   resumeCommand,
   reviewKey,
+  subjectKey,
+  subjectName,
   type AiProvider,
   type CheckoutsResponse,
   type CliStatus,
   type LocalStatus,
+  type ReviewSubject,
 } from "../shared/aiReview.ts";
 import { detectCli, reviewSystemPrompt } from "./claude.ts";
-import { createKbanCard, draftCard, kbanBoard, repoBoard, reviewCard } from "./kban.ts";
+import { createKbanCard, repoBoard } from "./kban.ts";
 import { discoverT3, sendT3, validDraft } from "./t3.ts";
-import type { T3Pull } from "../shared/t3Prompt.ts";
+import { draftMarkdown } from "../shared/reviewMarkdown.ts";
 import { modelList } from "./models.ts";
 import { ClaudeLogin } from "./claudeLogin.ts";
 import { GitHubError } from "../server/github.ts";
@@ -61,12 +63,20 @@ async function body(
   return parsed && typeof parsed === "object" ? parsed : {};
 }
 
-/** The pull request a request is about; null if it doesn't name one. */
-function pullFrom(input: { owner?: unknown; name?: unknown; number?: unknown } | null): T3Pull | null {
-  const { owner, name, number } = input ?? {};
+/** What a draft review in a request is of; null if that isn't a pull request, a diff or a repository. */
+function subjectFrom(
+  input: { owner?: unknown; name?: unknown; number?: unknown; target?: unknown } | null,
+): ReviewSubject | null {
+  const { owner, name, number, target } = input ?? {};
   if (typeof owner !== "string" || !/^[\w-]+$/.test(owner) ||
-      typeof name !== "string" || !NAME.test(name) || name === "." || name === ".." ||
-      typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return null;
+      typeof name !== "string" || !NAME.test(name) || name === "." || name === "..") return null;
+  if (target !== undefined) {
+    const { kind, baseSha } = (target ?? {}) as { kind?: unknown; baseSha?: unknown };
+    if (kind === "repo") return { owner, name, number: 0, target: { kind, baseSha: null } };
+    if (kind !== "diff" || typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) return null;
+    return { owner, name, number: 0, target: { kind, baseSha } };
+  }
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return null;
   return { owner, name, number };
 }
 
@@ -94,14 +104,15 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
         if (method === "POST" && (parts[1] === "threads" || parts[1] === "send") && !parts[2]) {
           const signal = AbortSignal.any([request.signal, discovery.signal]);
           const input = await request.json().catch(() => null) as {
-            owner?: unknown; name?: unknown; number?: unknown; path?: unknown;
+            owner?: unknown; name?: unknown; number?: unknown; target?: unknown; path?: unknown;
+            draft?: { headSha?: unknown };
           } | null;
-          const pr = pullFrom(input);
+          const pr = subjectFrom(input);
           const path = input?.path;
-          if (!pr || typeof path !== "string") return fail("Choose a pull request and checkout.", 400);
+          if (!pr || typeof path !== "string") return fail("Choose a review and checkout.", 400);
           if (parts[1] === "threads") return json(await discoverT3(pr, path, signal, jobs.getConfig().clones));
-          const key = prKey(pr);
-          if (sending.has(key)) return fail("Already sending a review for this PR.", 409);
+          const key = subjectKey(pr, String(input?.draft?.headSha));
+          if (sending.has(key)) return fail("Already sending this review.", 409);
           sending.add(key);
           try {
             return json(await sendT3(jobs, pr, input, signal));
@@ -111,7 +122,6 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
         }
       }
 
-      // A pull request's draft review. A diff's or a repository's findings go by reviews/<id>/kban.
       if (parts[0] === "kban" && !parts[1] && (method === "GET" || method === "POST")) {
         const enabled = () => jobs.getConfig().kbanEnabled;
         if (!enabled()) return fail("kban integration is disabled.", 403);
@@ -121,26 +131,29 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           return json({ project: (await repoBoard(jobs, { owner, name }))?.id ?? null });
         }
         const input = await request.json().catch(() => null) as {
-          owner?: unknown; name?: unknown; number?: unknown; project?: unknown; draft?: unknown;
+          owner?: unknown; name?: unknown; number?: unknown; target?: unknown; project?: unknown; draft?: unknown;
         } | null;
-        const pr = pullFrom(input);
-        if (!pr) return fail("Choose a pull request.", 400);
+        const pr = subjectFrom(input);
+        if (!pr) return fail("Choose a pull request, diff or repository.", 400);
         const draft = input?.draft;
-        if (!validDraft(draft)) return fail("Provide a summary or comments on the current PR commit.", 400);
-        const key = `kban:${prKey(pr)}`;
+        if (!validDraft(draft)) return fail("Provide a summary or comments on the reviewed commit.", 400);
+        const of = subjectKey(pr, draft.headSha);
+        const key = `kban:${of}`;
         if (sending.has(key)) return fail("Already sending this review to kban.", 409);
         sending.add(key);
         try {
           const board = await repoBoard(jobs, pr);
           if (!board || board.id !== input?.project) return fail("The .kban link changed. Reopen the review pane.", 409);
-          if (await jobs.currentHead(pr) !== draft.headSha) {
+          // A diff or a repository is of fixed commits: only a pull request moves on.
+          if (!pr.target && await jobs.currentHead(pr) !== draft.headSha) {
             return fail("The PR has changed. Refresh and check your draft.", 409);
           }
           if (!enabled()) return fail("kban integration is disabled.", 403);
-          const card = draftCard(pr, draft, (comment) => {
+          const description = draftMarkdown(pr, draft, (comment) => {
             const from = "reviewId" in comment && typeof comment.reviewId === "string" ? jobs.get(comment.reviewId) : undefined;
-            return from && reviewKey(from) === prKey(pr) ? from.reviewerName : undefined;
+            return from && reviewKey(from) === of ? from.reviewerName : undefined;
           });
+          const card = { title: `Review findings for ${subjectName(pr, draft.headSha)}`, description };
           return json(await createKbanCard(board, card, request.signal, enabled), 201);
         } finally {
           sending.delete(key);
@@ -306,25 +319,6 @@ export function createLocalApi(jobs: ReviewJobs, login = new ClaudeLogin()) {
           if (!job) return fail("No such review", 404);
 
           if (!parts[2] && method === "GET") return json({ ...job, resumeCommand: resumeCommand(job) });
-          if (parts[2] === "kban" && !parts[3] && (method === "GET" || method === "POST")) {
-            const enabled = () => jobs.getConfig().kbanEnabled;
-            if (!enabled()) return fail("kban integration is disabled.", 403);
-            if (method === "GET") return json({ project: (await kbanBoard(job))?.id ?? null });
-            const card = reviewCard(job);
-            if (!card) return fail("This review has no findings to send.", 400);
-            const key = `kban:${id}`;
-            if (sending.has(key)) return fail("Already sending this review to kban.", 409);
-            sending.add(key);
-            try {
-              const input = await request.json().catch(() => null) as { project?: unknown } | null;
-              const board = await kbanBoard(job);
-              if (!board || board.id !== input?.project) return fail("The .kban link changed. Reopen the review.", 409);
-              if (!enabled()) return fail("kban integration is disabled.", 403);
-              return json(await createKbanCard(board, card, request.signal, enabled), 201);
-            } finally {
-              sending.delete(key);
-            }
-          }
           if (parts[2] === "screenshots" && parts[3] && !parts[4] && method === "GET") {
             const file = await screenshotFile(id, decodeURIComponent(parts[3]));
             if (!file) return fail("No such screenshot", 404);
