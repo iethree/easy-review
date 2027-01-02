@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prKey, type AiReviewSummary } from "../../shared/aiReview.ts";
 import type { PullRequest } from "../../shared/types.ts";
+import { type UpdateCi, withCi } from "../ciUpdates.ts";
 
 /**
  * The pull requests you asked Claude to review by number (from New review)
  * that GitHub doesn't list as waiting for you: fetched one by one, to be rows
  * of the list like the rest. One goes when its reviews do.
  */
-export function useAskedPulls(jobs: readonly AiReviewSummary[], listed: ReadonlySet<string>): PullRequest[] {
+export function useAskedPulls(
+  jobs: readonly AiReviewSummary[],
+  listed: ReadonlySet<string>,
+): { pullRequests: PullRequest[]; updateCi: UpdateCi } {
   const [fetched, setFetched] = useState<ReadonlyMap<string, PullRequest>>(new Map());
   const asked = useRef(new Set<string>());
 
@@ -32,8 +36,13 @@ export function useAskedPulls(jobs: readonly AiReviewSummary[], listed: Readonly
     }
   }, [wanted, listed]);
 
-  return useMemo(
+  const updateCi = useCallback<UpdateCi>((pr, ci) => {
+    setFetched((current) => new Map([...current].map(([key, row]) => [key, withCi([row], pr, ci)[0] ?? row])));
+  }, []);
+
+  const pullRequests = useMemo(
     () => [...fetched].filter(([key]) => wanted.has(key) && !listed.has(key)).map(([, pr]) => pr),
     [fetched, wanted, listed],
   );
+  return { pullRequests, updateCi };
 }

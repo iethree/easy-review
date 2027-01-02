@@ -331,3 +331,72 @@ test("a file too big to show more of is refused, not sent", async () => {
   const res = await api().handle(fileRequest({ path: "big.json" }));
   expect(res.status).toBe(413);
 });
+
+const rerun = (body: Record<string, unknown>) =>
+  new Request("http://localhost:5175/api/checks/rerun", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ owner: "acme", name: "app", ...body }),
+  });
+
+/** GitHub, refusing to rerun these workflow runs. */
+function stubReruns(refused: number[] = []) {
+  const sent: string[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push(`${init?.method ?? "GET"} ${String(url)}`);
+    const id = Number(String(url).match(/runs\/(\d+)/)?.[1]);
+    return refused.includes(id)
+      ? new Response(JSON.stringify({ message: "This workflow is already running" }), { status: 403 })
+      : new Response("{}", { status: 201 });
+  }) as unknown as typeof fetch;
+  return sent;
+}
+
+test("rerunning failed checks starts each workflow run's failed jobs, once", async () => {
+  const sent = stubReruns();
+  const res = await api().handle(rerun({ runIds: [53302199911, 6, 6] }));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ ok: true });
+  expect(sent).toEqual([
+    "POST https://api.github.com/repos/acme/app/actions/runs/53302199911/rerun-failed-jobs",
+    "POST https://api.github.com/repos/acme/app/actions/runs/6/rerun-failed-jobs",
+  ]);
+});
+
+test("a rerun fails only when none could be started, and otherwise says what couldn't", async () => {
+  stubReruns([5, 6]);
+  const none = await api().handle(rerun({ runIds: [5, 6] }));
+  expect(none.status).toBe(403);
+  expect(await none.json()).toEqual({ error: "This workflow is already running" });
+  stubReruns([5]);
+  const some = await api().handle(rerun({ runIds: [5, 6] }));
+  expect(some.status).toBe(200);
+  expect(await some.json()).toEqual({
+    ok: true,
+    problem: "1 of 2 workflow runs couldn't be rerun: This workflow is already running",
+  });
+});
+
+test("the rerun route checks its input before GitHub sees any of it", async () => {
+  const sent = stubReruns();
+  const bad = [{}, { runIds: [] }, { runIds: ["5/../6"] }, { runIds: [1.5] }, { runIds: [0] }, { owner: "../x", runIds: [5] },
+    { runIds: Array.from({ length: 31 }, (_, i) => i + 1) }];
+  for (const body of bad) expect((await api().handle(rerun(body))).status).toBe(400);
+  expect(sent).toHaveLength(0);
+});
+
+test("check names are cached until they're asked for fresh", async () => {
+  let asked = 0;
+  globalThis.fetch = mock(async () => {
+    asked++;
+    return new Response(JSON.stringify({ data: {} }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const one = api();
+  const get = (extra = "") =>
+    one.handle(new Request(`http://localhost:5175/api/checks?owner=acme&name=app&number=7&sha=abc${extra}`));
+  await get();
+  await get();
+  expect(asked).toBe(1);
+  await get("&fresh=1");
+  expect(asked).toBe(2);
+});

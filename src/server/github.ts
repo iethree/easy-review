@@ -612,6 +612,17 @@ export class GitHubClient {
     return { contexts: found.slice(0, 30), complete: complete && found.length <= 30 };
   }
 
+  /** Runs a workflow run's failed jobs again, and the jobs that depend on them. */
+  async rerunFailedJobs(owner: string, name: string, runId: number): Promise<void> {
+    const res = await fetch(`${REST_URL}/repos/${owner}/${name}/actions/runs/${runId}/rerun-failed-jobs`, {
+      method: "POST",
+      headers: this.headers({ accept: "application/vnd.github+json" }),
+    });
+    if (res.ok) return;
+    const json = (await res.json().catch(() => null)) as RestErrorBody | null;
+    throw new GitHubError(describeRestError(res.status, json, "Could not rerun the failed jobs"), res.status);
+  }
+
   /** The bits of a pull request a local review needs, straight from GitHub. */
   async fetchPullRequest(
     owner: string,

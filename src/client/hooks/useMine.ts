@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PullRequest, ReviewsResponse } from "../../shared/types.ts";
+import { type UpdateCi, withCi } from "../ciUpdates.ts";
 
 /** One empty list for every render before the first load, so memos keyed on it hold. */
 const NONE: PullRequest[] = [];
@@ -45,5 +46,9 @@ export function useMine(active: boolean) {
 
   const refresh = useCallback(() => load(true), [load]);
 
-  return { ...state, pullRequests: state.data?.pullRequests ?? NONE, refresh };
+  const updateCi = useCallback<UpdateCi>((pr, ci) => {
+    setState((s) => ({ ...s, data: s.data && { ...s.data, pullRequests: withCi(s.data.pullRequests, pr, ci) } }));
+  }, []);
+
+  return { ...state, pullRequests: state.data?.pullRequests ?? NONE, refresh, updateCi };
 }
