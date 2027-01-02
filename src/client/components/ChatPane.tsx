@@ -17,8 +17,7 @@ export interface ChatRequest {
 }
 
 interface Props {
-  /** Null when the review isn't of a pull request in your lists: answers can't go into a review. */
-  pr: PullRequest | null;
+  pr: PullRequest;
   job: AiReviewSummary;
   request: ChatRequest;
   onAsk: (id: string, question: string, quote?: string) => Promise<void>;
@@ -98,7 +97,7 @@ export function ChatPane({ pr, job, request, onAsk, onStop, onClose }: Props) {
               <Text size="xs" c="dimmed">
                 Questions go to the Claude session that wrote this review, in its checkout, with the tools it
                 had. Hover a part of the review and press its speech bubble to ask about just that.
-                {pr && " Anything in an answer can go into your review with its +."}
+                {" "}Anything in an answer can go into your review with its +.
               </Text>
             )}
             {chat.map((message, i) =>

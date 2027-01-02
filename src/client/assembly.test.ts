@@ -5,6 +5,7 @@ import {
   appendLine,
   findingKey,
   parseAssemblies,
+  placeInReview,
   placeProse,
   proseKey,
   stillAdded,
@@ -91,4 +92,16 @@ test("prose that points nowhere, at two places, or outside the diff goes in the 
   expect(placeProse(pr, review, "a.cy.spec.ts:11 and a.cy.spec.ts:12", DIFF)).toEqual({ kind: "summary" });
   expect(placeProse(pr, review, "a.cy.spec.ts:300", DIFF)).toEqual({ kind: "summary" });
   expect(placeProse(pr, { headSha: "old" }, "a.cy.spec.ts:11", DIFF)).toEqual({ kind: "summary" });
+});
+
+test("a finding outside the diff goes in a pull request's summary, but on its line in a review that isn't posted", () => {
+  const finding = { severity: "nit" as const, title: "T", body: "B", path: "src/elsewhere.ts", startLine: 7, line: 9, side: "RIGHT" as const };
+  const review = { headSha: "abc" };
+  const target = { kind: "repo" as const, key: "k", baseSha: null };
+  expect(placeInReview({ headSha: "abc" }, review, finding, null)).toEqual({ kind: "summary" });
+  expect(placeInReview({ headSha: "abc", target }, review, finding, null)).toEqual({
+    kind: "line", path: "src/elsewhere.ts", startLine: 7, line: 9, side: "RIGHT",
+  });
+  const { severity, title, body } = finding;
+  expect(placeInReview({ headSha: "abc", target }, review, { severity, title, body }, null)).toEqual({ kind: "summary" });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PullRequest, ReviewsResponse, Settings } from "../../shared/types.ts";
+import { type UpdateCi, withCi } from "../ciUpdates.ts";
 import { dueOnReturn, lingering } from "../queuePoll.ts";
 import { reset as resetDiffs } from "./diffStore.ts";
 
@@ -111,5 +112,13 @@ export function useReviews(settings: Settings) {
 
   const refresh = useCallback(() => load(true), [load]);
 
-  return { ...state, refresh };
+  const updateCi = useCallback<UpdateCi>((pr, ci) => {
+    setState((s) => ({
+      ...s,
+      data: s.data && { ...s.data, pullRequests: withCi(s.data.pullRequests, pr, ci) },
+      kept: withCi(s.kept, pr, ci),
+    }));
+  }, []);
+
+  return { ...state, refresh, updateCi };
 }

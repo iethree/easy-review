@@ -32,6 +32,7 @@ import { matchesQuery, parseQuery, upsertToken } from "../shared/filter.ts";
 import { MERGE_LABEL, type MergeMethod } from "../shared/merge.ts";
 import type { PullRequest, ReviewEvent, ReviewVerdict } from "../shared/types.ts";
 import { EVENT_LABEL, mergePullRequest, submitReview } from "./api.ts";
+import { type UpdateCi, UpdateCiContext } from "./ciUpdates.ts";
 import { notifyDesktop, useDesktopCommands, useNotificationClicks } from "./desktop.ts";
 import { getDrafts, removeDrafts, reviewCommit } from "./drafts.ts";
 import { ListFilter, type SortKey } from "./components/ListFilter.tsx";
@@ -118,7 +119,7 @@ export function App() {
   // between launches; the selection and the open panes start afresh.
   const [tab, setTab] = usePersistentState<Tab>(KEYS.tab, "queue", parseTab);
   const { settings, update, reset } = useSettings();
-  const { data, kept, loading, error, refresh } = useReviews(settings);
+  const { data, kept, loading, error, refresh, updateCi: updateQueueCi } = useReviews(settings);
   // The history hook only fetches once its tab has been opened.
   const history = useReviewed(tab === "reviewed");
   const mine = useMine(tab === "mine");
@@ -228,7 +229,15 @@ export function App() {
   // refresh (`kept`), so the one you're reading doesn't vanish.
   const requested = useMemo(() => [...(data?.pullRequests ?? []), ...kept], [data, kept]);
   const requestedKeys = useMemo(() => new Set(requested.map(prKey)), [requested]);
-  const askedPulls = useAskedPulls(ai.jobs, requestedKeys);
+  const { pullRequests: askedPulls, updateCi: updateAskedCi } = useAskedPulls(ai.jobs, requestedKeys);
+  const updateCi = useCallback<UpdateCi>(
+    (pr, ci) => {
+      updateQueueCi(pr, ci);
+      updateAskedCi(pr, ci);
+      mine.updateCi(pr, ci);
+    },
+    [updateQueueCi, updateAskedCi, mine.updateCi],
+  );
   const allPrs = useMemo(() => [...requested, ...askedPulls], [requested, askedPulls]);
   const targets = useMemo(() => targetRows(ai.jobs), [ai.jobs]);
   const { shown: prs, hidden: hiddenPrs } = useMemo(
@@ -551,7 +560,6 @@ export function App() {
     () => ({
       available: ai.available,
       t3Enabled: ai.t3Enabled,
-      kbanEnabled: ai.kbanEnabled,
       jobs: ai.jobs,
       followUp: async (pr, ids) => {
         await ai.start(pr, ids, { t3Head: pr.headSha, adhoc: askedPulls.some((asked) => asked.id === pr.id) });
@@ -572,7 +580,7 @@ export function App() {
         openSettings("reviewers");
       },
     }),
-    [ai.available, ai.t3Enabled, ai.kbanEnabled, ai.jobs, ai.start, askedPulls, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
+    [ai.available, ai.t3Enabled, ai.jobs, ai.start, askedPulls, reviewsByPr, reviewerIds, startAiReview, ai.cancel, ai.remove, ai.question, pickFor, reviewers.reviewers, openSettings],
   );
 
   /** From a row's context menu: start it where it is, without opening it. */
@@ -1278,9 +1286,10 @@ export function App() {
           {reviewPaneOpen && (
             <ReviewPane
               key={selected?.id ?? "none"}
-              pr={selected?.target ? null : selected}
-              t3Jobs={ai.t3Enabled ? ai.jobs : null}
-              kbanJobs={ai.kbanEnabled ? ai.jobs : null}
+              pr={selected}
+              jobs={ai.jobs}
+              t3Enabled={ai.t3Enabled}
+              kbanEnabled={ai.kbanEnabled}
               ownPr={selected !== null && isOwn(selected)}
               reviewed={selected ? reviewed[selected.id] : undefined}
               onSubmit={handleSubmit}
@@ -1290,7 +1299,7 @@ export function App() {
           {chatJob && selected && side !== null && typeof side === "object" && (
             <ChatPane
               key={chatJob.id}
-              pr={selected.target ? null : selected}
+              pr={selected}
               job={chatJob}
               request={side}
               onAsk={ai.ask}
@@ -1305,5 +1314,9 @@ export function App() {
   );
 
   // Every reviewer's icon and colour, for wherever a reviewer is drawn.
-  return <ReviewerLooksContext value={settings.reviewerLooks}>{shell}</ReviewerLooksContext>;
+  return (
+    <ReviewerLooksContext value={settings.reviewerLooks}>
+      <UpdateCiContext value={updateCi}>{shell}</UpdateCiContext>
+    </ReviewerLooksContext>
+  );
 }

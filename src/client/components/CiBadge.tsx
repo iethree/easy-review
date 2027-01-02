@@ -1,6 +1,11 @@
-import { Anchor, Group, HoverCard, Loader, Stack, Text } from "@mantine/core";
-import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconX } from "@tabler/icons-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Anchor, Button, Group, HoverCard, Loader, Stack, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { type Icon, IconAlertTriangle, IconCheck, IconMinus, IconPointFilled, IconRefresh, IconX } from "@tabler/icons-react";
+import { useContext, useRef, useState } from "react";
+import { failedRuns } from "../../shared/checks.ts";
+import { fetchChecks } from "../api.ts";
+import { UpdateCiContext } from "../ciUpdates.ts";
+import { rerunAndRefresh } from "../rerunChecks.ts";
 import { DotMatrixEq } from "./Loading.tsx";
 import type { CheckContext, CheckState, PullRequest } from "../../shared/types.ts";
 
@@ -15,57 +20,73 @@ const VISUALS: Record<CheckState, { color: string; Icon: Icon; label: string }> 
   NONE: { color: "gray", Icon: IconMinus, label: "No checks" },
 };
 
-/**
- * Check names are not in the queue payload — fetching them for every pull
- * request costs seconds. They load the first time someone opens this card.
- */
-function useCheckNames(pr: PullRequest) {
-  const [state, setState] = useState<{
-    loading: boolean;
-    contexts: CheckContext[] | null;
-    complete: boolean;
-  }>({ loading: false, contexts: null, complete: true });
-  const started = useRef(false);
-
-  // A new head commit invalidates whatever we fetched.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: headSha is the trigger, not an input
-  useEffect(() => {
-    started.current = false;
-    setState({ loading: false, contexts: null, complete: true });
-  }, [pr.headSha]);
-
-  const load = useCallback(() => {
-    if (started.current || pr.ci.namesComplete) return;
-    started.current = true;
-    setState((s) => ({ ...s, loading: true }));
-
-    const params = new URLSearchParams({
-      owner: pr.owner,
-      name: pr.name,
-      number: String(pr.number),
-      sha: pr.headSha,
-    });
-
-    void fetch(`/api/checks?${params}`)
-      .then((res) => res.json())
-      .then((json: { contexts?: CheckContext[]; complete?: boolean; error?: string }) => {
-        if (json.error) throw new Error(json.error);
-        setState({
-          loading: false,
-          contexts: json.contexts ?? [],
-          complete: json.complete ?? true,
-        });
-      })
-      .catch(() => {
-        started.current = false;
-        setState({ loading: false, contexts: null, complete: true });
-      });
-  }, [pr.owner, pr.name, pr.number, pr.headSha, pr.ci.namesComplete]);
-
-  return { ...state, load };
+interface CheckNames {
+  contexts: CheckContext[];
+  complete: boolean;
 }
 
+/**
+ * Check names are not in the queue payload — fetching them for every pull
+ * request costs seconds. They load when someone opens this card, and again
+ * each time it's opened, since checks finish and are rerun; what was there
+ * before shows meanwhile.
+ */
+function useCheckNames(pr: PullRequest) {
+  const [names, setNames] = useState<CheckNames | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [rerunning, setRerunning] = useState(false);
+  const updateCi = useContext(UpdateCiContext);
+  // Only the latest answer counts: names read before a rerun can land after it.
+  const requestId = useRef(0);
+
+  const load = async () => {
+    if (loading || rerunning || pr.ci.namesComplete) return;
+    const id = ++requestId.current;
+    setLoading(true);
+    try {
+      const next = await fetchChecks(pr);
+      if (id === requestId.current) setNames(next);
+    } catch {
+      /* Asked again the next time it's opened. */
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const rerun = async (runIds: number[]) => {
+    if (rerunning) return;
+    requestId.current++;
+    setRerunning(true);
+    try {
+      const { refreshed, problem } = await rerunAndRefresh(pr, runIds);
+      if (refreshed) {
+        setNames({ contexts: refreshed.contexts, complete: refreshed.complete });
+        updateCi(pr, refreshed.ci);
+      }
+      if (problem) {
+        notifications.show({ color: "yellow", title: "Some checks weren't rerun", message: problem, autoClose: 7000 });
+      }
+    } catch (err) {
+      notifications.show({
+        color: "red",
+        title: "Couldn't rerun the checks",
+        message: err instanceof Error ? err.message : "Unknown error",
+        autoClose: 7000,
+      });
+    } finally {
+      setRerunning(false);
+    }
+  };
+
+  return { contexts: names?.contexts ?? null, complete: names?.complete ?? true, loading, load, rerunning, rerun };
+}
+
+/** Keyed by commit: its names, and a rerun under way, are never another pull request's or commit's. */
 export function CiBadge({ pr }: { pr: PullRequest }) {
+  return <CommitCiBadge key={`${pr.id}:${pr.headSha}`} pr={pr} />;
+}
+
+function CommitCiBadge({ pr }: { pr: PullRequest }) {
   const ci = pr.ci;
   const names = useCheckNames(pr);
   const visual = VISUALS[ci.state] ?? VISUALS.NONE;
@@ -89,7 +110,7 @@ export function CiBadge({ pr }: { pr: PullRequest }) {
       openDelay={180}
       closeDelay={80}
       position="bottom-start"
-      onOpen={names.load}
+      onOpen={() => void names.load()}
       withinPortal
     >
       <HoverCard.Target>
@@ -136,7 +157,7 @@ export function CiBadge({ pr }: { pr: PullRequest }) {
             <Text size="xs" c="dimmed">
               Nothing needs your attention.
             </Text>
-          ) : names.loading ? (
+          ) : names.loading && !names.contexts ? (
             <Group gap={6}>
               <Loader size={12} />
               <Text size="xs" c="dimmed">
@@ -176,9 +197,54 @@ export function CiBadge({ pr }: { pr: PullRequest }) {
               Showing the first {names.contexts.length}.
             </Text>
           )}
+
+          {names.contexts && ci.failed > 0 && (
+            <RerunFailed pr={pr} checks={names.contexts} rerunning={names.rerunning} onRerun={names.rerun} />
+          )}
         </Stack>
       </HoverCard.Dropdown>
     </HoverCard>
+  );
+}
+
+/** Starts the listed failures again. Nothing when none are listed; says so when some aren't GitHub Actions jobs. */
+export function RerunFailed({
+  pr,
+  checks,
+  rerunning,
+  onRerun,
+}: {
+  pr: Pick<PullRequest, "owner" | "name">;
+  checks: readonly CheckContext[];
+  rerunning: boolean;
+  onRerun: (runIds: number[]) => Promise<void>;
+}) {
+  const { runIds, elsewhere } = failedRuns(checks, pr.owner, pr.name);
+  return (
+    <>
+      {runIds.length > 0 && (
+        <Button
+          size="compact-xs"
+          variant="light"
+          leftSection={<IconRefresh size={13} />}
+          loading={rerunning}
+          onClick={(e) => {
+            // The card is inside the row, and a click on the row selects it.
+            e.stopPropagation();
+            void onRerun(runIds);
+          }}
+          style={{ alignSelf: "flex-start" }}
+        >
+          Rerun failed
+        </Button>
+      )}
+      {elsewhere > 0 && (
+        <Text size="10px" c="dimmed" fs="italic">
+          {elsewhere} failed check{elsewhere === 1 ? " isn't a GitHub Actions job" : "s aren't GitHub Actions jobs"}, so
+          can't be rerun here.
+        </Text>
+      )}
+    </>
   );
 }
 

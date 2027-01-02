@@ -21,7 +21,7 @@ import {
   IconFileDiff,
   IconFileText,
 } from "@tabler/icons-react";
-import { useCallback, useDeferredValue, useMemo, type RefObject } from "react";
+import { useCallback, useDeferredValue, useMemo, useState, type RefObject } from "react";
 import type { AiReviewSummary, Reviewer } from "../../shared/aiReview.ts";
 import { rowKey } from "../reviewRows.ts";
 import type { MergeMethod } from "../../shared/merge.ts";
@@ -31,7 +31,7 @@ import type { FileSource } from "../hooks/fileStore.ts";
 import { useConversation } from "../hooks/useConversation.ts";
 import { useReviewFindings } from "../hooks/useLocalReviews.ts";
 import { findingsOnLines, type InlineFinding } from "../findingsOnDiff.ts";
-import { type DraftComment, useDrafts } from "../drafts.ts";
+import { useDrafts } from "../drafts.ts";
 import { isReviewed, PR_STATE, VERDICT } from "../reviewMeta.ts";
 import { relativeTime } from "../time.ts";
 import { type PreviewTab, resolveTab, reviewTab } from "../previewTabs.ts";
@@ -85,7 +85,6 @@ export type { PreviewTab };
 
 /** Stable empty list, so the diff's memoised file blocks stay memoised. */
 const NO_THREADS: DiffThreadItem[] = [];
-const NO_DRAFTS: DraftComment[] = [];
 const NO_REVIEWS: AiReviewSummary[] = [];
 const NO_FINDINGS = new Map<string, InlineFinding[]>();
 
@@ -93,7 +92,6 @@ const NO_FINDINGS = new Map<string, InlineFinding[]>();
 export interface AiControls {
   available: boolean;
   t3Enabled: boolean;
-  kbanEnabled: boolean;
   jobs: readonly AiReviewSummary[];
   followUp: (pr: PullRequest, ids: string[]) => Promise<void>;
   /** The latest review by each reviewer. */
@@ -183,11 +181,8 @@ export function PreviewPane(props: Props) {
               {review ? (
                 <AiReviewPanel
                   key={review.id}
-                  // A diff or a repository has no pull request for its points to go into.
-                  pr={deferred.target ? null : deferred}
+                  pr={deferred}
                   job={review}
-                  // A pull request's review goes to kban from the review pane.
-                  kbanEnabled={ai.kbanEnabled && Boolean(deferred.target)}
                   // Re-run by the same reviewer; one deleted since, or a review
                   // from before there were reviewers, asks instead.
                   onStart={() =>
@@ -241,7 +236,7 @@ export function PreviewPane(props: Props) {
             leftSection={<IconFileDiff size={14} />}
             rightSection={
               pending > 0 ? (
-                <Tooltip label={`${pending} pending comment${pending === 1 ? "" : "s"}, posted with your review`}>
+                <Tooltip label={`${pending} pending comment${pending === 1 ? "" : "s"}, ${pr.target ? "in" : "posted with"} your review`}>
                   <Badge size="xs" variant="light" color="yellow" circle>
                     {pending}
                   </Badge>
@@ -278,7 +273,7 @@ export function PreviewPane(props: Props) {
           )}
         </Tabs.List>
       </Tabs>
-      {ai.t3Enabled && !pr.target && pr.headSha ? (
+      {ai.t3Enabled && pr.headSha ? (
         <T3Review key={`${pr.id}:${pr.headSha}`} pr={pr} reviews={reviews} jobs={ai.jobs}
           rerun={(ids) => ai.followUp(pr, ids)}>
           {body}
@@ -493,11 +488,15 @@ function useDiffFindings(
   );
 }
 
-/** A diff's changes, to read beside its reviews: no conversation, and nothing to comment with. */
-function TargetDiff({ pr, reviews }: { pr: PullRequest; reviews: readonly AiReviewSummary[] }) {
+/** A diff's changes, to read beside its reviews and comment on in yours: no conversation. */
+function TargetDiff({ pr: row, reviews }: { pr: PullRequest; reviews: readonly AiReviewSummary[] }) {
+  // The row is made afresh as its reviews progress. The pane is keyed by what
+  // it's of, so the first one will do, and the diff isn't drawn again each time.
+  const [pr] = useState(row);
   const entry = useDiff(pr);
   const source = useFileSource(pr);
   const findings = useDiffFindings(pr, reviews, entry);
+  const drafts = useDrafts(pr.id);
   if (!entry || entry.status === "loading") return <LoadingScene messages={DIFF_MESSAGES} />;
   if (entry.status === "error") {
     return (
@@ -520,9 +519,9 @@ function TargetDiff({ pr, reviews }: { pr: PullRequest; reviews: readonly AiRevi
     <DiffView
       diff={entry.data.diff}
       expandBudget={1200}
-      pr={null}
+      pr={pr}
       threads={NO_THREADS}
-      drafts={NO_DRAFTS}
+      drafts={drafts}
       source={source}
       findings={findings}
     />

@@ -1,8 +1,6 @@
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describeTarget, type AiReviewJob } from "../shared/aiReview.ts";
-import { commentBody, splitReview } from "../shared/findings.ts";
-import type { T3Draft, T3Pull } from "../shared/t3Prompt.ts";
+import type { AiReviewJob, ReviewSubject } from "../shared/aiReview.ts";
 import { findRemote, git } from "./git.ts";
 import type { ReviewJobs } from "./jobs.ts";
 
@@ -52,7 +50,7 @@ export async function kbanBoard(job: AiReviewJob): Promise<Board | null> {
  */
 export async function repoBoard(
   jobs: Pick<ReviewJobs, "get" | "list">,
-  { owner, name }: Pick<T3Pull, "owner" | "name">,
+  { owner, name }: Pick<ReviewSubject, "owner" | "name">,
 ): Promise<Board | null> {
   const repo = `${owner}/${name}`.toLowerCase();
   const tried = new Set<string>();
@@ -65,53 +63,6 @@ export async function repoBoard(
     if (board) return board;
   }
   return null;
-}
-
-/** `src/a.ts:3–5`, and whether that is in the old version. */
-function location(at: { path: string; line?: number; startLine?: number; side?: string }): string {
-  const lines = at.line ? `:${at.startLine ? `${at.startLine}–` : ""}${at.line}` : "";
-  return `\`${at.path}${lines}\`${at.side === "LEFT" ? " (before)" : ""}`;
-}
-
-/** Your draft review of a pull request, as you edited it. `reviewerOf` names whose finding a comment was, if known. */
-export function draftCard(pr: T3Pull, draft: T3Draft, reviewerOf: (comment: T3Draft["comments"][number]) => string | undefined) {
-  const repo = `${pr.owner}/${pr.name}`;
-  const target = `${repo} #${pr.number}`;
-  return {
-    title: `Review findings for ${target}`,
-    description: [
-      `[${target}](https://github.com/${repo}/pull/${pr.number}) · reviewed commit \`${draft.headSha}\``,
-      ...(draft.summary.trim() ? [draft.summary.trim()] : []),
-      ...draft.comments.map((comment, i) => {
-        const reviewer = reviewerOf(comment);
-        return `### ${i + 1}. ${location(comment)}${reviewer ? ` · ${reviewer}` : ""}\n\n${comment.body.trim()}`;
-      }),
-    ].join("\n\n"),
-  };
-}
-
-/** Every finding of one review: for a diff or a repository, which has no draft to pick them into. */
-export function reviewCard(job: AiReviewJob) {
-  if (job.status !== "done" || !job.review || !job.headSha) return null;
-  const { findings } = splitReview(job.review);
-  if (!findings.length) return null;
-
-  const repo = `${job.owner}/${job.name}`;
-  const ref = job.kind === "diff" ? `compare/${job.baseSha}...${job.headSha}`
-    : job.kind === "repo" ? `tree/${job.headSha}` : `pull/${job.number}`;
-  const target = `${repo} ${describeTarget(job)}`;
-  const sections = findings.map((finding, i) => {
-    const where = finding.path ? ` · ${location({ ...finding, path: finding.path })}` : "";
-    const body = commentBody(finding, finding.line ? { line: finding.line, startLine: finding.startLine } : undefined);
-    return `### ${i + 1}. ${finding.severity}${where}\n\n${body}`;
-  });
-  return {
-    title: `Review findings for ${target}`,
-    description: [
-      `[${target}](https://github.com/${repo}/${ref}) · ${job.reviewerName} · reviewed commit \`${job.headSha}\``,
-      ...sections,
-    ].join("\n\n"),
-  };
 }
 
 const unconfirmed = "Card creation unconfirmed. Check the kban board before retrying.";

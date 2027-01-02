@@ -30,6 +30,7 @@ import type { PullRequest } from "../../shared/types.ts";
 import { useReviewDetail } from "../hooks/useLocalReviews.ts";
 import { relativeTime } from "../time.ts";
 import { splitReview } from "../../shared/findings.ts";
+import { reviewMarkdown } from "../../shared/reviewMarkdown.ts";
 import { ClaudeSignIn } from "./ClaudeSignIn.tsx";
 import { Findings } from "./Findings.tsx";
 import { DotMatrixEq } from "./Loading.tsx";
@@ -40,13 +41,9 @@ import { ReviewerIcon } from "./ReviewerIcon.tsx";
 import { VerdictBlock } from "./Verdict.tsx";
 
 interface Props {
-  /**
-   * The pull request it's of, as listed; null for a diff, a repository, or a
-   * pull request in none of your lists — whose points can't go into a review here.
-   */
-  pr: PullRequest | null;
+  /** The row it's of: a pull request, a diff or a repository. */
+  pr: PullRequest;
   job: AiReviewSummary;
-  kbanEnabled: boolean;
   /** Run this reviewer again. */
   onStart: () => void;
   onCancel: (id: string) => void;
@@ -88,7 +85,7 @@ export function useTick(active: boolean) {
   }, [active]);
 }
 
-export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemove, onFindingAdded, onAsk, onQuestion }: Props) {
+export function AiReviewPanel({ pr, job, onStart, onCancel, onRemove, onFindingAdded, onAsk, onQuestion }: Props) {
   const detail = useReviewDetail(job);
   // The prose, and the findings block the review ends with, apart.
   const review = useMemo(() => (detail?.review ? splitReview(detail.review) : null), [detail?.review]);
@@ -114,7 +111,7 @@ export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemov
   }
 
   const status = STATUS[job.status];
-  const stale = pr !== null && job.status === "done" && job.headSha !== pr.headSha;
+  const stale = job.status === "done" && job.headSha !== pr.headSha;
   const activity = detail?.activity ?? [];
   // Its session goes on in its checkout; once that's removed, it can't.
   const ask = job.status === "done" && detail?.sessionId && detail.worktreePath ? onAsk : undefined;
@@ -175,7 +172,7 @@ export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemov
             )}
 
             {detail?.review && (
-              <CopyButton value={detail.review}>
+              <CopyButton value={reviewMarkdown(detail.review)}>
                 {({ copied, copy }) => (
                   <Tooltip label={copied ? "Copied" : "Copy the review as Markdown"}>
                     <ActionIcon variant="subtle" color={copied ? "teal" : "gray"} onClick={copy} aria-label="Copy review">
@@ -207,7 +204,7 @@ export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemov
           <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} p="xs">
             <Text size="xs">
               This review is of {job.headSha.slice(0, 7)}; the pull request is now at{" "}
-              {pr?.headSha.slice(0, 7)}. Re-run to review the new commits.
+              {pr.headSha.slice(0, 7)}. Re-run to review the new commits.
             </Text>
           </Alert>
         )}
@@ -243,7 +240,6 @@ export function AiReviewPanel({ pr, job, kbanEnabled, onStart, onCancel, onRemov
                 pr={pr}
                 review={{ id: job.id, headSha: job.headSha }}
                 findings={review.findings}
-                kbanEnabled={kbanEnabled}
                 onAdded={() => onFindingAdded?.()}
                 onAsk={ask}
               />

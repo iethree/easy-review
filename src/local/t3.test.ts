@@ -134,9 +134,16 @@ else echo '{"threadId":"a","runId":"a","delivery":"queued"}'; fi`);
       expect(await (await forward(start, url)).json()).toEqual({ threadId: "new", delivery: "started" });
       expect(await args().text()).toContain("thread send a - --json");
       expect(await args().text()).toContain(`thread start ${path} - --worktree ${headSha}`);
+      // A diff is of fixed commits: there's no pull request head to check.
+      jobs.currentHead = async () => { throw new Error("There is no pull request."); };
+      const target = { kind: "diff" as const, baseSha: "c".repeat(40) };
+      expect((await send({ number: 0, target: { ...target, baseSha: "main" } })).status).toBe(400);
+      expect(await (await send({ number: 0, target })).json()).toEqual({ threadId: "a", delivery: "queued" });
+      expect(await Bun.file(join(path, "message")).text()).toBe(t3Prompt({ ...pull, number: 0, target }, draft, "Fix", instructions));
+      jobs.currentHead = async () => headSha;
       await script(`${fake}\necho '{}'`);
       expect(await (await send()).text()).toContain("unconfirmed");
-      expect((await args().text()).trim().split("\n")).toHaveLength(3);
+      expect((await args().text()).trim().split("\n")).toHaveLength(4);
     } finally {
       server.stop(true);
     }

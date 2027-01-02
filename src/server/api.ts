@@ -5,6 +5,7 @@
  * the tests can run the whole router against a stubbed GitHub.
  */
 
+import { MAX_RERUNS, type RerunChecksRequest } from "../shared/checks.ts";
 import { parseDiff } from "../shared/diff.ts";
 import { isGitHubImage, TOKEN_HOSTS } from "../shared/githubImage.ts";
 import { MERGE_METHODS, type MergeRequest } from "../shared/merge.ts";
@@ -137,6 +138,9 @@ export function createApi({ getToken }: ApiOptions) {
       }
       if (path === "/api/checks" && request.method === "GET") {
         return await handleChecks(gh, url);
+      }
+      if (path === "/api/checks/rerun" && request.method === "POST") {
+        return await handleRerunChecks(gh, request);
       }
       if (path === "/api/review" && request.method === "POST") {
         return await handleSubmitReview(gh, request);
@@ -337,12 +341,47 @@ export function createApi({ getToken }: ApiOptions) {
     }
 
     const key = `${owner}/${name}#${number}@${sha}`;
-    const cached = checksCache.get(key);
+    const cached = url.searchParams.get("fresh") === "1" ? undefined : checksCache.get(key);
     if (cached) return json(cached);
 
     const result = await gh.fetchFailingChecks(owner, name, number);
     checksCache.set(key, result);
     return json(result);
+  }
+
+  /** Runs the failed jobs of these workflow runs again. It fails only when none of them could be started. */
+  async function handleRerunChecks(gh: GitHubClient, request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => null)) as RerunChecksRequest | null;
+    if (!body) return fail("Expected a JSON body", 400);
+
+    const { owner, name, runIds } = body;
+    if (
+      typeof owner !== "string" ||
+      typeof name !== "string" ||
+      !NAME_PART.test(owner) ||
+      !NAME_PART.test(name) ||
+      !Array.isArray(runIds) ||
+      runIds.length === 0 ||
+      runIds.length > MAX_RERUNS ||
+      !runIds.every((id) => Number.isSafeInteger(id) && id > 0)
+    ) {
+      return fail(`owner, name and 1 to ${MAX_RERUNS} workflow run ids are required`, 400);
+    }
+
+    const ids = [...new Set(runIds)];
+    const results = await Promise.allSettled(ids.map((id) => gh.rerunFailedJobs(owner, name, id)));
+    const failures = results.filter((r) => r.status === "rejected").map((r) => r.reason as unknown);
+    if (failures.length === ids.length) throw failures[0];
+
+    // Checks that had failed are running again, wherever they're cached.
+    checksCache.clear();
+    listCache.clear();
+    if (failures.length === 0) return json({ ok: true });
+    const reasons = new Set(failures.map((err) => (err instanceof Error ? err.message : "Unknown error")));
+    return json({
+      ok: true,
+      problem: `${failures.length} of ${ids.length} workflow runs couldn't be rerun: ${[...reasons].join("; ")}`,
+    });
   }
 
   async function handleSubmitReview(gh: GitHubClient, request: Request): Promise<Response> {

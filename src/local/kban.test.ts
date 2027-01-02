@@ -3,26 +3,18 @@ import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_AI_CONFIG, type AiReviewJob } from "../shared/aiReview.ts";
-import { FINDINGS_FENCE } from "../shared/findings.ts";
 import { createLocalApi } from "./api.ts";
 import { loadConfig, normalizeConfig, saveConfig } from "./config.ts";
 import { git } from "./git.ts";
 import { ReviewJobs } from "./jobs.ts";
-import { kbanBoard, repoBoard, reviewCard } from "./kban.ts";
+import { kbanBoard, repoBoard } from "./kban.ts";
 
 const project = "a".repeat(22);
 const key = "k".repeat(16);
 const link = JSON.stringify({ project: `https://kban.dev/p/repo/${project}`, key });
-const findings = [
-  { severity: "blocking", title: "Guard the lookup", body: "Check the result.\n\nThen proceed.",
-    path: "src/a.ts", startLine: 3, line: 5, suggestion: "if (!a) return;" },
-  { severity: "nit", title: "Explain the change", body: "Add a release note." },
-  { severity: "question", title: "Needed?", body: "Check the deletion.", path: "b.ts", line: 8, side: "LEFT" },
-];
-const review = `Summary\n\n\`\`\`${FINDINGS_FENCE}\n${JSON.stringify({ findings })}\n\`\`\``;
 const job = {
   id: "review", kind: "pr", owner: "org", name: "repo", number: 42, headSha: "b".repeat(40),
-  reviewerName: "Reviewer", status: "done", review,
+  reviewerName: "Reviewer", status: "done",
 } as AiReviewJob;
 
 test("kban needs an explicit opt-in independent of T3 and persists across restarts", async () => {
@@ -41,15 +33,6 @@ test("kban needs an explicit opt-in independent of T3 and persists across restar
     else process.env.EASY_REVIEW_HOME = previous;
     await rm(home, { recursive: true, force: true });
   }
-});
-
-test("only completed reviews with findings can be sent, with links for each kind of review", () => {
-  expect(reviewCard({ ...job, status: "reviewing" })).toBeNull();
-  expect(reviewCard({ ...job, review: "Only prose" })).toBeNull();
-  expect(reviewCard({ ...job, review: review.replace(JSON.stringify(findings), "[]") })).toBeNull();
-  expect(reviewCard({ ...job, kind: "repo" })?.description).toContain(`/tree/${job.headSha}`);
-  const baseSha = "c".repeat(40);
-  expect(reviewCard({ ...job, kind: "diff", baseSha })?.description).toContain(`/compare/${baseSha}...${job.headSha}`);
 });
 
 async function fixture(run: (local: AiReviewJob, file: string) => Promise<void>) {
@@ -214,17 +197,25 @@ test("a pull request's card holds the draft as edited, and only on its current h
   });
 });
 
-test("the route sends the saved findings once and keeps the key server-side", async () => {
+test("a diff's or a repository's draft is sent with no pull request to check, and the key stays server-side", async () => {
   await fixture(async (local, file) => {
+    const baseSha = "c".repeat(40);
+    const diff = { ...local, kind: "diff", number: 0, baseSha } as AiReviewJob;
     const jobs = new ReviewJobs(async () => undefined, { autoSweep: false });
-    let enabled = false;
-    jobs.get = () => local;
+    let enabled = true;
+    jobs.get = () => diff;
+    jobs.list = () => [diff];
     jobs.getConfig = () => ({ ...DEFAULT_AI_CONFIG, kbanEnabled: enabled });
+    jobs.currentHead = async () => { throw new Error("There is no pull request."); };
     const { handle } = createLocalApi(jobs);
-    const route = "http://localhost/api/local/reviews/review/kban";
-    const discover = () => handle(new Request(route));
-    const send = () => handle(new Request(route, {
-      method: "POST", body: JSON.stringify({ project, findings: [], description: "injected" }),
+    const draft = {
+      headSha: job.headSha,
+      summary: "Overall",
+      comments: [{ path: "src/a.ts", line: 5, side: "RIGHT", commitId: job.headSha, body: "Guard it", reviewId: "review" }],
+    };
+    const of = { owner: "org", name: "repo", number: 0, target: { kind: "diff", key: "ignored", baseSha } };
+    const send = (patch: object = {}) => handle(new Request("http://localhost/api/local/kban", {
+      method: "POST", body: JSON.stringify({ ...of, project, draft, ...patch }),
     }));
     const requests: Request[] = [];
     const original = globalThis.fetch;
@@ -237,16 +228,9 @@ test("the route sends the saved findings once and keeps the key server-side", as
     }) as typeof fetch;
     try {
       await Bun.write(file, link);
-      expect((await discover()).status).toBe(403);
-      expect((await send()).status).toBe(403);
-      enabled = true;
-      expect(await (await discover()).json()).toEqual({ project });
-      await Bun.write(file, link.replace(project, "b".repeat(22)));
-      expect((await send()).status).toBe(409);
-      await Bun.write(file, link);
-      local.review = "";
-      expect((await send()).status).toBe(400);
-      local.review = review;
+      for (const target of [null, {}, { kind: "pr" }, { kind: "diff", baseSha: null }, { kind: "diff", baseSha: "main" }]) {
+        expect((await send({ target })).status).toBe(400);
+      }
       expect(requests).toHaveLength(0);
 
       const sent = await send();
@@ -258,20 +242,29 @@ test("the route sends the saved findings once and keeps the key server-side", as
       expect(post.redirect).toBe("error");
       expect(post.headers.get("X-Kban-Key")).toBe(key);
       const { ops } = await post.json();
-      expect(ops).toHaveLength(1);
-      expect(ops[0]).toMatchObject({ type: "addCard", columnId: "first" });
-      const { description } = ops[0].card;
-      for (const text of ["https://github.com/org/repo/pull/42", job.headSha, "src/a.ts:3–5", "if (!a) return;",
-        "b.ts:8", "(before)", ...findings.flatMap((f) => [f.title, f.body])]) {
-        expect(description).toContain(text);
-      }
-      expect(description).not.toContain("injected");
+      expect(ops).toEqual([{
+        type: "addCard", columnId: "first",
+        card: {
+          title: "Review findings for org/repo ccccccc…bbbbbbb",
+          description: [
+            `[org/repo ccccccc…bbbbbbb](https://github.com/org/repo/compare/${baseSha}...${job.headSha}) · reviewed commit \`${job.headSha}\``,
+            "Overall",
+            "### 1. `src/a.ts:5` · Reviewer", "Guard it",
+          ].join("\n\n"),
+        },
+      }]);
+
+      expect((await send({ target: { kind: "repo", baseSha: null } })).status).toBe(201);
+      const repo = (await requests[3]!.json()).ops[0].card;
+      expect(repo.title).toBe("Review findings for org/repo at bbbbbbb");
+      expect(repo.description).toContain(`https://github.com/org/repo/tree/${job.headSha}`);
+      // The comment's review is of the diff, not of the repository.
+      expect(repo.description).not.toContain("Reviewer");
 
       write = () => new Response("private error", { status: 403 });
       expect(await (await send()).text()).toContain("write access");
       write = () => Response.json({ ok: true });
       expect(await (await send()).text()).toContain("before retrying");
-      expect(local.review).toBe(review);
 
       const started = Promise.withResolvers<void>();
       const pending = Promise.withResolvers<Response>();
